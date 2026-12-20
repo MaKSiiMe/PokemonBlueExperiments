@@ -178,3 +178,16 @@ def test_all_fainted_ignores_mon_being_created():
     """Réception du starter : le Pokémon existe un instant avec 0 PV sur 0 (faux blackout)."""
     assert not state(party=[mon(hp=0, max_hp=0)]).all_fainted
     assert state(party=[mon(hp=0, max_hp=20)]).all_fainted
+
+
+def test_bank_load_several_roots(tmp_path):
+    for root, seed in (("a", 0), ("b", 100)):
+        d = tmp_path / root / f"seed_{seed:03d}"
+        d.mkdir(parents=True)
+        (d / "x.state.gz").write_bytes(gzip.compress(b"s"))
+        (d / "index.jsonl").write_text(json.dumps(
+            {"file": "x.state.gz", "seed": seed, "step": 0, "map": "M", "kind": "trainer",
+             "badges": 8 if seed else 0, "milestone": None, "party": []}) + "\n")
+    bank = BattleBank.load([tmp_path / "a", str(tmp_path / "b")])
+    assert sorted(e.seed for e in bank.entries) == [0, 100]
+    assert [e.seed for e in BattleBank.load([tmp_path / "a", tmp_path / "b"], seeds=[100]).entries] == [100]

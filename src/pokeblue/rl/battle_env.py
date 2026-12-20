@@ -85,7 +85,7 @@ class RewardConfig:
 @dataclass
 class BattleEnvConfig:
     rom: str = "ROMs/PokemonBlue.gb"
-    bank: str = "data/battles/baseline"
+    bank: str | list[str] = "data/battles/baseline"   # une banque ou plusieurs
     seeds: list[int] | None = None          # graines de partie retenues (None : toutes)
     kinds: tuple[str, ...] = ("wild", "trainer")
     badges: list[int] | None = None         # badges au début du combat (None : tous)

@@ -8,7 +8,10 @@ et rangée comme un départ ordinaire (`seed_XXX/index.jsonl`), donc BattleEnv e
 battle-bench l'utilisent sans changement. Graine = numéro de lot : entraînement et
 test se séparent par graine, comme pour la banque de la baseline.
 
-    pokeblue forge-battles --seeds 0-39 --out data/battles/forged
+    pokeblue forge-battles --seeds 100-147 --out data/battles/forged
+
+Les lots forgés sont numérotés à partir de 100, pour ne pas se confondre avec les
+graines des parties de la baseline quand on entraîne sur les deux banques à la fois.
 """
 
 from __future__ import annotations
@@ -103,7 +106,7 @@ def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out
 
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--seeds", default="0-39", help="lots, ex. 0-31,40-47")
+    p.add_argument("--seeds", default="100-147", help="lots, ex. 100-139,140-147")
     p.add_argument("--per-boss", type=int, default=2, help="combats par dresseur et par lot")
     p.add_argument("--source", type=Path, default=Path("data/battles/baseline"),
                    help="banque dont on prend les sauvegardes d'overworld (events/)")

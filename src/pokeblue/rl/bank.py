@@ -37,14 +37,15 @@ class BattleBank:
         self.entries = entries
 
     @classmethod
-    def load(cls, root: str | Path, seeds: list[int] | None = None,
+    def load(cls, root: str | Path | list, seeds: list[int] | None = None,
              kinds: tuple[str, ...] = ("wild", "trainer"),
              badges: list[int] | None = None) -> BattleBank:
-        """Toutes les entrées de `root/seed_*/index.jsonl`, filtrées par graine, type et
-        nombre de badges au début du combat (ex. [0] : avant Pierre)."""
-        root = Path(root)
+        """Toutes les entrées de `root/seed_*/index.jsonl` (une ou plusieurs banques),
+        filtrées par graine, type et nombre de badges au début du combat (ex. [0] :
+        avant Pierre). Les graines doivent être distinctes d'une banque à l'autre."""
+        roots = [Path(r) for r in root] if isinstance(root, list | tuple) else [Path(root)]
         entries = []
-        for index in sorted(root.glob("seed_*/index.jsonl")):
+        for index in sorted(i for r in roots for i in r.glob("seed_*/index.jsonl")):
             for line in index.read_text(encoding="utf-8").splitlines():
                 raw = json.loads(line)
                 if seeds is not None and raw["seed"] not in seeds:
@@ -60,7 +61,7 @@ class BattleBank:
                     party=tuple((str(name), level) for name, level in raw["party"]),
                 ))
         if not entries:
-            raise ValueError(f"aucun départ dans {root} (graines {seeds}, types {kinds}, "
+            raise ValueError(f"aucun départ dans {roots} (graines {seeds}, types {kinds}, "
                              f"badges {badges})")
         return cls(entries)
 
