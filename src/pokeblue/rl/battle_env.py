@@ -25,10 +25,10 @@ import gymnasium as gym
 import numpy as np
 
 from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
+from pokeblue.knowledge.gen1_data import ITEM_IDS
 from pokeblue.rl.bank import BankEntry, BattleBank
 from pokeblue.rl.features import OBS_SIZE, encode
 from pokeblue.skills.base import Goal
-from pokeblue.knowledge.gen1_data import ITEM_IDS
 from pokeblue.skills.battle import HEALING_ITEMS, N_ACTIONS, BattlePolicy, BattleSkill
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
