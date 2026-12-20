@@ -5,6 +5,9 @@
     pokeblue overlay       fenêtre de debug : écran + GameState + mode détecté
     pokeblue run           une partie jouée par l'orchestrateur (baseline scriptée)
     pokeblue eval          N parties, rapport (jalons, actions par badge, échecs par skill)
+    pokeblue collect-battles  banque de départs de combats (parties de la baseline)
+    pokeblue train         entraîne un skill (MaskablePPO), checkpoints et TensorBoard
+    pokeblue battle-bench  compare politiques de combat scriptée et apprise
 """
 
 from __future__ import annotations
@@ -12,7 +15,16 @@ from __future__ import annotations
 import argparse
 import sys
 
-from pokeblue.tools import build_knowledge, evaluate, make_states, overlay, play
+from pokeblue.tools import (
+    battle_bench,
+    build_knowledge,
+    collect_battles,
+    evaluate,
+    make_states,
+    overlay,
+    play,
+    train,
+)
 
 COMMANDS = {
     "build-knowledge": (build_knowledge, "régénère ou vérifie les données issues de pokered"),
@@ -20,6 +32,9 @@ COMMANDS = {
     "overlay": (overlay, "affiche l'écran, le GameState et le mode détecté"),
     "run": (play, "joue une partie avec l'orchestrateur"),
     "eval": (evaluate, "évalue l'orchestrateur sur N parties"),
+    "collect-battles": (collect_battles, "banque de départs de combats pour l'apprentissage"),
+    "train": (train, "entraîne un skill appris (MaskablePPO)"),
+    "battle-bench": (battle_bench, "compare des politiques de combat sur des départs de test"),
 }
 
 

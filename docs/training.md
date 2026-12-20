@@ -1,0 +1,159 @@
+# Entraînement des skills (Phase 4 : combat)
+
+Objectif du projet : un agent qui finit le jeu. Architecture retenue (décision du 01/10,
+confirmée le 20/12) : l'orchestrateur et les connaissances tirées de pokered restent ;
+chaque skill scripté est remplacé par une version apprise **derrière le même contrat**,
+et la version apprise doit battre la scriptée au même banc. Le combat est le premier
+skill appris.
+
+## Vue d'ensemble
+
+```
+parties de la baseline ──► banque de départs ──► BattleEnv ──► MaskablePPO ──► best.zip
+ (pokeblue collect-battles)  data/battles/…      (gymnasium)    (pokeblue train)     │
+                                                                                     ▼
+              pokeblue battle-bench (scripté vs appris)   pokeblue eval --battle-policy
+```
+
+### Décisions, pas boutons — `skills/battle.py`
+
+`BattleSkill` sépare la décision de l'exécution. À chaque point de décision (menu
+principal du combat, ou choix du remplaçant après un K.O.), il demande à une
+`BattlePolicy` une action parmi 12 :
+
+| actions | sens |
+|---|---|
+| 0-3 | attaque n° 0-3 du Pokémon actif (sans PP : l'action 0 lance Lutte) |
+| 4-9 | envoyer le Pokémon n° 0-5 de l'équipe |
+| 10 | meilleur objet de soin sur le Pokémon actif |
+| 11 | fuir (combat sauvage) |
+
+`action_mask()` donne les actions légales (PP, Entrave, dresseur, objets, K.O.).
+Le skill traduit ensuite la décision en boutons, et gère seul les messages,
+l'apprentissage d'attaques et les évolutions. `ScriptedBattlePolicy` reprend les règles
+de la baseline. La refonte a été vérifiée pas à pas contre l'ancien skill : boutons
+identiques sur 6 graines × 15 000 actions. Le modèle appris ne lit donc jamais les
+menus : il apprend la tactique.
+
+### Banque de départs — `rl/bank.py`
+
+`pokeblue collect-battles --runs 12` joue 12 parties avec la baseline et sauvegarde
+chaque début de combat (savestate gzip d'environ 6 Ko, plus une ligne de
+`index.jsonl`). Au 20/12 : 2 097 combats (1 354 sauvages, 743 dresseurs), du début du
+jeu jusqu'au 4ᵉ badge, en 7,5 min. L'entraînement utilise les graines 0 à 9 ; le banc,
+les graines 10 et 11, dont aucun combat n'a été vu à l'entraînement.
+
+### Environnement — `rl/battle_env.py`
+
+Un épisode est un combat réel dans PyBoy. `reset()` charge un départ et règle les
+options du jeu comme un joueur pressé : animations coupées et texte rapide
+(`wOptions`, constantes pokered). Les états de combat restent identiques, seule la
+vitesse change. `step(action)` fait jouer la décision jusqu'au point de décision
+suivant. La récompense est cumulée action par action, en lisant la RAM à chaque
+action :
+
+| terme | valeur par défaut |
+|---|---|
+| dégâts infligés (par PV adverse entier) / subis (par fraction des PV de l'équipe) | +0,3 / −0,3 |
+| K.O. adverse / K.O. d'un de ses Pokémon | +0,2 / −0,3 |
+| par décision | −0,005 |
+| victoire / défaite | +1 / −1 |
+| fuite non demandée / fuite demandée | −0,1 / +0,5 |
+| victoire alors que la fuite était demandée | −0,3 |
+
+Pour 30 % des combats sauvages, l'épisode demande de fuir, comme `flee_wild` de la
+stratégie quand l'équipe est assez forte. Ce bit fait partie de l'observation.
+
+### Observation — `rl/features.py`
+
+163 valeurs, ramenées vers [0, 1] :
+- les deux Pokémon actifs : PV, niveau, statut, types, stats, modificateurs ;
+- les 4 attaques du joueur : PP, puissance, précision, efficacité contre l'adversaire,
+  STAB, catégorie, score de la baseline, Entrave ;
+- l'équipe : PV, K.O., meilleure efficacité offensive, faiblesse face aux types adverses ;
+- le contexte : sauvage ou dresseur, Pokémon adverses restants, objets de soin,
+  remplaçant imposé, plus rapide ou non, Lutte, écart de niveau, fuite demandée.
+
+Les attaques de l'adversaire, pourtant présentes en RAM, ne sont pas lues : on joue
+« en joueur informé », comme pour l'énigme des poubelles.
+
+### Entraînement — `rl/train.py`
+
+MaskablePPO (sb3-contrib), MLP de 256 × 256 sur CPU. Les instances PyBoy tournent dans
+des sous-processus qui n'importent pas torch (`rl/vec_worker.py`, environ 110 Mo
+chacune au lieu de 650).
+
+| environnements | décisions/s | RAM totale |
+|---|---|---|
+| 8 (worker SB3) | 75 | 5,2 Go |
+| 16 | 106 | 3,1 Go |
+| 20 (défaut) | ~115 | ~3,3 Go |
+| 24 | 118 | 3,5 Go |
+
+Les environnements avancent au pas : un combat qui s'éternise fait attendre les autres.
+Au-delà de 20, le gain est faible.
+
+## Commandes
+
+Depuis la racine du dépôt :
+
+```bash
+# 1. Banque de départs (une fois ; à refaire quand la baseline progresse)
+pokeblue collect-battles --runs 12 --workers 6 --out data/battles/baseline
+
+# 2. Entraînement (~5 h pour 2 M décisions) ; reprise automatique si relancé
+scripts/train_overnight.sh configs/train/battle.yaml
+#    ou sans le script : pokeblue train battle --config configs/train/battle.yaml
+tensorboard --logdir runs/battle        # battle/win|loss|escape, bench/*, rollout/*
+
+# 3. Banc sur les parties de test (mêmes combats pour chaque politique)
+pokeblue battle-bench --policy scripted --policy runs/battle/battle-v1/best.zip
+
+# 4. Partie complète avec le modèle appris, comparée à la baseline
+pokeblue eval --runs 8 --battle-policy runs/battle/battle-v1/best.zip
+```
+
+`scripts/train_overnight.sh` garde Windows éveillé pendant le run
+(`SetThreadExecutionState` depuis WSL) et reprend depuis le modèle le plus récent.
+Windows Update peut toutefois redémarrer hors des heures d'activité : laisser le PC
+sur secteur et finir avant la fenêtre de redémarrage.
+
+Dossier d'un run (`runs/battle/<nom>/`) : `config.yaml`, `tb/`, `checkpoints/`,
+`latest.zip`, `best.zip` (meilleure récompense au banc), `bench.jsonl`,
+`baseline_bench.json` (référence scriptée, calculée au premier lancement).
+
+## Premiers chiffres (fumée du 20/12, 60 combats de test)
+
+| politique | victoires | défaites | fuites | dresseurs gagnés | récompense |
+|---|---|---|---|---|---|
+| baseline scriptée | 78 % | 2 % | 20 % | 95 % | +1,47 |
+| appris, 20 000 décisions (~5 min) | 93 % | 7 % | 0 % | 81 % | +1,53 |
+
+Ce run de fumée valide la chaîne, pas le modèle. Il ne fuyait jamais, d'où la
+récompense « victoire alors que la fuite était demandée ». Le vrai critère est le banc
+après un run complet : faire au moins aussi bien que la baseline contre les dresseurs
+avec plus de PV restants, puis une partie complète (`pokeblue eval`) avec moins de K.O.
+et de blackouts.
+
+## Limites connues
+
+- **La banque s'arrête au 4ᵉ badge**, parce que la baseline bloque à `get_drink`
+  (ascenseur de Céladopole, voir `docs/baseline.md`). Les combats des badges 5 à 8 et
+  du Conseil 4 n'ont jamais été vus. Il faudra recollecter la banque quand la baseline
+  ira plus loin, éventuellement avec le modèle appris (`--battle-policy`).
+- **Équipe d'un seul Pokémon** dans la baseline : les changements (actions 4-9) sont
+  rarement légaux, donc peu appris. Une politique de capture changerait cela.
+- Restent scriptés : l'apprentissage d'attaques, le choix de l'objet de soin, le
+  Parc Safari.
+- Les environnements avancent au pas (CPU à 50-80 %). Un vectoriseur asynchrone
+  (pufferlib est installé) serait la prochaine optimisation.
+- PyBoy est épinglé en 2.6.1 (2.9.1 disponible, possiblement plus rapide). Monter de
+  version change les durées d'appui mesurées : à valider avant.
+
+## Vers la partie complète
+
+1. Débloquer la baseline au-delà de Céladopole (ascenseur), puis les jalons suivants.
+2. Un run complet du combat, puis `pokeblue eval --battle-policy` sur 8 parties.
+3. Skills suivants derrière le même contrat : stratégie (choix du prochain objectif :
+   Phase 6), puis navigation. Chacun suit le même schéma : banque de départs,
+   environnement à décisions de haut niveau, banc contre la version scriptée.

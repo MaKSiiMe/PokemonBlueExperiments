@@ -19,6 +19,8 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--workers", type=int, help="remplace `workers`")
     p.add_argument("--max-steps", type=int, help="remplace `run.max_steps`")
     p.add_argument("--first-seed", type=int, help="remplace `first_seed`")
+    p.add_argument("--battle-policy", help="modèle de combat appris (pokeblue train), "
+                   "joué à la place de la baseline scriptée")
     p.add_argument("--out", type=Path, help="dossier du rapport (défaut : logs/eval/<date>)")
 
 
@@ -32,6 +34,8 @@ def run(args: argparse.Namespace) -> int:
         config.first_seed = args.first_seed
     if args.max_steps is not None:
         config.run.max_steps = args.max_steps
+    if args.battle_policy:
+        config.run.battle_policy = args.battle_policy
     out = args.out or Path("logs/eval") / time.strftime("%Y%m%d-%H%M%S")
     report = run_eval(config, out)
     print((out / "report.md").read_text(encoding="utf-8"))

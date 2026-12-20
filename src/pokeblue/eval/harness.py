@@ -43,11 +43,16 @@ def _run_one(config: RunConfig) -> dict:
     return run_episode(config).to_json()
 
 
-def run_eval(config: EvalConfig, out_dir: str | Path) -> dict:
+def run_eval(config: EvalConfig, out_dir: str | Path, battle_bank: bool = False) -> dict:
+    """N runs en parallèle. `battle_bank` : chaque run range aussi ses débuts de
+    combat dans son dossier (banque de départs de pokeblue.rl)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    configs = [replace(config.run, seed=seed, log_dir=str(out / f"seed_{seed:03d}"))
-               for seed in range(config.first_seed, config.first_seed + config.runs)]
+    configs = []
+    for seed in range(config.first_seed, config.first_seed + config.runs):
+        log_dir = str(out / f"seed_{seed:03d}")
+        configs.append(replace(config.run, seed=seed, log_dir=log_dir,
+                               battle_bank_dir=log_dir if battle_bank else config.run.battle_bank_dir))
     t0 = time.perf_counter()
     with ProcessPoolExecutor(max_workers=max(1, config.workers)) as pool:
         results = list(pool.map(_run_one, configs))
