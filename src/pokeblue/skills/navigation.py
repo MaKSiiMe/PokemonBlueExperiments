@@ -19,7 +19,15 @@ from __future__ import annotations
 
 from pokeblue.knowledge.gen1_data import MAPS
 from pokeblue.knowledge.maps import load_map, world_rules
-from pokeblue.knowledge.navigation import DIRECTIONS, Navigator, Path, Square
+from pokeblue.knowledge.navigation import (
+    DIRECTIONS,
+    Navigator,
+    Path,
+    Square,
+    gate_open,
+    gate_squares,
+    gates,
+)
 from pokeblue.skills.base import BaseSkill, Button, Goal
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
@@ -37,6 +45,7 @@ OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
 STUCK_LIMIT = 3          # pas sans bouger avant de contourner la case suivante
 TEMP_BLOCK_STEPS = 40    # durée d'un contournement
 WARP_STUCK_LIMIT = 2     # pressions sans effet sur un warp avant d'en sortir
+ELEVATOR_WAIT = 12       # actions laissées à la cabine qui tremble (ShakeElevator)
 NO_PATH_PATIENCE = 30    # replanifications sans chemin avant l'échec (PNJ de passage…)
 
 
@@ -86,6 +95,8 @@ class NavigationSkill(BaseSkill):
 
     name = "navigation"
     budget_steps = 1500
+    needs_field_move: str | None = None
+    menu_choice: str | None = None
 
     def start(self, goal: Goal, state: GameState) -> None:
         super().start(goal, state)
@@ -98,6 +109,9 @@ class NavigationSkill(BaseSkill):
         self.needs_field_move: str | None = None
         self.targets: dict[Square, str | None] = {}
         self.no_path = 0
+        self.menu_choice: str | None = None       # option à prendre dans le menu ouvert
+        self.elevator_choice: str | None = None   # étage demandé au panneau de la cabine
+        self.wait = 0                              # actions à laisser passer (cabine qui tremble)
 
     # ── Cibles ────────────────────────────────────────────────────────────────
 
@@ -146,6 +160,14 @@ class NavigationSkill(BaseSkill):
         if not self.targets:
             self.path = None
             return
+        if self.goal.get("squares"):
+            # Une case de déclenchement explicite peut être fermée par un verrou de
+            # script (gates.yaml) : y aller est justement le moyen de le lever.
+            gated = {(sq.map, x, y) for g in gates() if not gate_open(g, nav.progress)
+                     for x, y in gate_squares(g) for sq in [Square(g["map"], x, y)]}
+            for sq in self.targets:
+                if (sq.map, sq.x, sq.y) in gated:
+                    nav.grid(sq.map).blocked.discard((sq.x, sq.y))
         self.path = nav.search([here_square(state)], lambda sq: sq in self.targets)
         self._nav = nav
 
@@ -154,6 +176,10 @@ class NavigationSkill(BaseSkill):
     def _act(self, state: GameState) -> Button | None:
         if detect_mode(state) is not Mode.OVERWORLD or state.scripted:
             self.last_button = None           # scène scriptée : le jeu déplace le joueur
+            return None
+        if self.wait > 0:
+            self.wait -= 1
+            self.last_button = None
             return None
         here = here_square(state)
         if not load_map(here.map).in_bounds(here.x, here.y):
@@ -191,9 +217,51 @@ class NavigationSkill(BaseSkill):
 
         squares = self.path.squares
         nxt = squares[squares.index(here) + 1]
+        elevator = load_map(here.map).elevator
+        if elevator is None:
+            self.elevator_choice = None
+        else:
+            exit_map = next((sq.map for sq in squares[squares.index(here):] if sq.map != here.map), None)
+            if exit_map and self.elevator_choice != exit_map:
+                return self._use_panel(state, here, elevator, exit_map)
         button = self._step_button(state, here, nxt)
         self.last_button = button
         return button
+
+    def _use_panel(self, state: GameState, here: Square, elevator, floor_map: str) -> Button | None:
+        """Choisir l'étage `floor_map` au panneau de la cabine avant d'en sortir."""
+        grid = self._nav.grid(here.map)
+        targets = {sq: face for sq, face in facing_squares(self._nav, here.map, *elevator.panel).items()
+                   if not self._nav.immediate_warp(grid, sq.x, sq.y)}
+        if here not in targets:
+            step = self._first_step_within_map(here, targets)
+            if step is None:
+                return None
+            self.last_button = direction_between(here, step)
+            return self.last_button
+        face = targets[here]
+        self.last_button = None
+        if state.facing != FACING[face]:
+            return face
+        self.menu_choice = next(f.label for f in elevator.floors if f.map == floor_map)
+        self.elevator_choice = floor_map
+        self.wait = ELEVATOR_WAIT
+        return "a"
+
+    def _first_step_within_map(self, start: Square, targets) -> Square | None:
+        """Premier pas d'un plus court chemin vers `targets` sans quitter la carte."""
+        parents = {start: None}
+        queue = [start]
+        for sq in queue:
+            if sq in targets:
+                while parents[sq] != start:
+                    sq = parents[sq]
+                return sq
+            for nxt in self._nav.neighbors(sq):
+                if nxt.map == start.map and nxt not in parents:
+                    parents[nxt] = sq
+                    queue.append(nxt)
+        return None
 
     def _arrive(self, state: GameState, face: str | None) -> Button | None:
         if face and state.facing != FACING[face]:
@@ -211,6 +279,11 @@ class NavigationSkill(BaseSkill):
             ts = grid.data.tileset
             tile = grid.tile(nxt.x, nxt.y)
             direction = direction_between(here, nxt)
+            if (nxt.x, nxt.y) in grid.items and any((x, y) == (nxt.x, nxt.y) for _, x, y in state.sprites):
+                # Objet au sol sur le chemin : le ramasser (face + A) pour passer.
+                if state.facing != FACING[direction]:
+                    return direction
+                return "a"
             if abs(nxt.x - here.x) + abs(nxt.y - here.y) == 1:
                 if tile in self._nav._cut.get(ts, ()) and tile not in self._nav._passable[ts] \
                         and live_tile_ahead(state, direction) == tile:   # pas déjà coupé
@@ -221,6 +294,12 @@ class NavigationSkill(BaseSkill):
                     return self._field_move(state, "SURF", direction)
             return direction
         data = load_map(here.map)
+        grid = self._nav.grid(here.map)
+        for name, (dx, dy) in DIRECTIONS.items():          # porte ou escalier voisin
+            x, y = here.x + dx, here.y + dy
+            if data.in_bounds(x, y) and self._nav.immediate_warp(grid, x, y) \
+                    and nxt in set(self._nav.warp_destinations(data, x, y)):
+                return name
         if data.warp_at(here.x, here.y):
             if here.y == data.square_height - 1:
                 return "down"
@@ -276,6 +355,10 @@ class Navigating:
     @property
     def needs_field_move(self) -> str | None:
         return getattr(self, "nav", None) and self.nav.needs_field_move
+
+    @property
+    def menu_choice(self) -> str | None:
+        return getattr(self, "nav", None) and self.nav.menu_choice
 
     def field_move_done(self) -> None:
         self.nav.field_move_done()

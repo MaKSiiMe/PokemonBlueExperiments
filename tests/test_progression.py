@@ -36,7 +36,7 @@ def _check_condition(cond: dict) -> None:
         assert hasattr(sym, f"BIT_{b}"), b
     for i in cond.get("items", []):
         assert i in ITEM_IDS, i
-    for f in cond.get("status_flags1", []):
+    for f in cond.get("status_flags1", []) + cond.get("status_flags4", []):
         assert hasattr(sym, f), f
     for t in cond.get("objects_hidden", []):
         assert t in TOGGLE_IDS, t

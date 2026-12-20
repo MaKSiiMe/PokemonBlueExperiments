@@ -166,3 +166,25 @@ def test_underground_path_to_route_7_uses_the_real_header():
     nav = Navigator(Progress())          # sans boisson pour les gardes de Safrania
     found = nav.search([Square("UNDERGROUND_PATH_WEST_EAST", 47, 2)], lambda sq: sq.map == "ROUTE_7")
     assert found is not None and "SAFFRON_CITY" not in found.maps
+
+
+def test_elevator_floors_arrive_at_the_elevator_door():
+    """Chaque étage d'ascenseur (scripts/*Elevator.asm, n° de warp compté à partir de 0)
+    arrive sur la porte de la cabine de cet étage."""
+    elevators = [load_map(m) for m in map_names() if load_map(m).elevator]
+    assert {e.name for e in elevators} == {"CELADON_MART_ELEVATOR", "ROCKET_HIDEOUT_ELEVATOR",
+                                           "SILPH_CO_ELEVATOR"}
+    for cabin in elevators:
+        for floor in cabin.elevator.floors:
+            assert load_map(floor.map).warps[floor.warp - 1].map == cabin.name, floor
+
+
+def test_spinners_and_immediate_warps():
+    nav = Navigator(Progress.everything())
+    b2f = load_map("ROCKET_HIDEOUT_B2F")
+    assert b2f.spinners[(4, 9)] == (-2, 0)          # RocketHideout2ArrowMovement1 : PAD_LEFT, 2
+    assert list(nav.neighbors(Square("ROCKET_HIDEOUT_B2F", 4, 9))) == [Square("ROCKET_HIDEOUT_B2F", 2, 9)]
+    # B3F (19, 18) : escalier vers B4F, on ne peut pas le traverser à pied.
+    around = set(nav.neighbors(Square("ROCKET_HIDEOUT_B3F", 19, 19)))
+    assert Square("ROCKET_HIDEOUT_B3F", 19, 18) not in around
+    assert any(sq.map == "ROCKET_HIDEOUT_B4F" for sq in around)

@@ -89,11 +89,15 @@ def species_table(root: Path, consts: AsmConstants, enumerated: list[str]) -> di
 
     base_by_dex = {}
     for path in sorted((root / "data/pokemon/base_stats").glob("*.asm")):
-        rows = []
+        rows, tmhm = [], []
         for line in logical_lines(path):
             args = macro_args(line, "db")
             if args is not None:
                 rows.append(args)
+            tm_args = macro_args(line, "tmhm")
+            if tm_args is not None:
+                # UNUSED : bit de CT sans attaque (UNUSED_TMNUM, item_constants.asm), coché par Mew.
+                tmhm = [consts.eval(a) for a in tm_args if a != "UNUSED"]
         dex = consts.eval(rows[0][0])
         stats = [consts.eval(a) for a in rows[1]]
         types = tuple(consts.eval(a) for a in rows[2])
@@ -101,13 +105,13 @@ def species_table(root: Path, consts: AsmConstants, enumerated: list[str]) -> di
         start_moves = tuple(m for m in (consts.eval(a) for a in rows[5]) if m)
         growth = rows[6][0]
         consts.require(growth)
-        base_by_dex[dex] = (stats, types, catch_rate, base_exp, start_moves, growth)
+        base_by_dex[dex] = (stats, types, catch_rate, base_exp, start_moves, growth, tuple(tmhm))
 
     species = {}
     for internal, dex in sorted(dex_by_internal.items()):
-        stats, types, catch_rate, base_exp, start_moves, growth = base_by_dex[dex]
+        stats, types, catch_rate, base_exp, start_moves, growth, tmhm = base_by_dex[dex]
         species[internal] = (name_by_internal[internal], dex, *stats, types,
-                             catch_rate, base_exp, start_moves, growth)
+                             catch_rate, base_exp, start_moves, growth, tmhm)
     dexes = sorted(s[1] for s in species.values())
     if dexes != list(range(1, consts["NUM_POKEMON"] + 1)):
         raise AsmError("dex_order.asm : la correspondance ID interne → Pokédex n'est pas bijective")
@@ -293,15 +297,18 @@ def render(root: Path) -> str:
         "}",
         "",
         "# data/pokemon/base_stats/*.asm, indexé par ID interne (data/pokemon/dex_order.asm)",
-        "# Species(nom, dex, pv, atq, déf, vit, spé, types, capture, exp, attaques niv. 1, croissance)",
+        "# Species(nom, dex, pv, atq, déf, vit, spé, types, capture, exp, attaques niv. 1, croissance,",
+        "#         attaques de CT/CS apprenables)",
         "SPECIES: dict[int, Species] = {",
     ]
-    for sid, (name, dex, hp, atk, dfn, spd, spc, types, catch, exp, start, growth) in sorted(
+    for sid, (name, dex, hp, atk, dfn, spd, spc, types, catch, exp, start, growth, tmhm) in sorted(
             species.items()):
         moves_src = _tup([f"0x{m:02X}" for m in start])
+        tmhm_src = _tup([f"0x{m:02X}" for m in tmhm])
         out.append(
             f'    0x{sid:02X}: Species("{name}", {dex}, {hp}, {atk}, {dfn}, {spd}, {spc}, '
-            f'(0x{types[0]:02X}, 0x{types[1]:02X}), {catch}, {exp}, {moves_src}, "{growth}"),'
+            f'(0x{types[0]:02X}, 0x{types[1]:02X}), {catch}, {exp}, {moves_src}, "{growth}", '
+            f'{tmhm_src}),'
         )
     out += [
         "}",

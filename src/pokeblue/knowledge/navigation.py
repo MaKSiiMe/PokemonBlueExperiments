@@ -10,17 +10,22 @@ moteur relevées dans pokered (voir tilesets.json et docs/knowledge.md) :
 - eau : tuiles d'eau, si la capacité SURF est disponible ; débarquement sur une
   tuile praticable ;
 - arbre : tuile d'arbre coupable, si CUT est disponible ;
-- warps : d'une case de warp à la case du warp d'arrivée (LAST_MAP : vers chaque
-  carte qui mène à celle-ci) ; connexions : passage au bord de la carte voisine.
+- warps : d'une case de warp à la case du warp d'arrivée ; entrer sur une case de
+  warp dont la tuile est une porte ou un escalier (warp_tiles) téléporte aussitôt ;
+  sinon (tapis en bord de carte) on y marche puis on appuie vers le bord (LAST_MAP : vers chaque
+  carte qui mène à celle-ci) ; connexions : passage au bord de la carte voisine ;
+- dalles tournantes (scripts `*ArrowTilePlayerMovement`) : seule issue, la case
+  d'arrivée imposée ;
+- ascenseurs : la sortie de la cabine mène à l'étage choisi au panneau, donc à
+  chacun de ses étages (s'il exige un objet, comme la Clé Ascenseur, une fois obtenu).
 
 Obstacles dépendant de la progression (`Progress`) : PNJ immobiles visibles (objets
-activables masqués ou non), rochers (franchissables avec STRENGTH), verrous scriptés
+activables masqués ou non ; un objet au sol ne bloque pas, on le ramasse en passant), rochers (franchissables avec STRENGTH), verrous scriptés
 (gates.yaml) et blocs remplacés selon un événement (block_events.yaml).
 
 Simplifications assumées : les PNJ qui se déplacent sont ignorés, un rocher est
 considéré comme franchissable dès que Force est disponible (les énigmes de rochers
-relèvent de la Phase 5), et les dalles tournantes, trous et courants ne sont pas
-modélisés.
+relèvent de la Phase 5), et les trous et courants ne sont pas modélisés.
 """
 
 from __future__ import annotations
@@ -80,6 +85,7 @@ class Progress:
     money: int = 0
     status_flags1: int = 0
     hidden_objects: int | None = None
+    status_flags4: int = 0
     abilities: Ability = Ability.NONE
 
     @classmethod
@@ -96,12 +102,13 @@ class Progress:
             items=frozenset(item for item, qty in state.bag if qty),
             money=state.money, status_flags1=state.status_flags1,
             hidden_objects=state.hidden_objects, abilities=abilities,
+            status_flags4=state.status_flags4,
         )
 
     @classmethod
     def everything(cls) -> Progress:
         return cls(events=None, badges=0xFF, items=frozenset(ITEM_IDS.values()),
-                   money=999_999, status_flags1=0xFF, hidden_objects=-1,
+                   money=999_999, status_flags1=0xFF, hidden_objects=-1, status_flags4=0xFF,
                    abilities=Ability.CUT | Ability.SURF | Ability.STRENGTH)
 
     def event(self, event: int) -> bool:
@@ -122,6 +129,8 @@ class Progress:
             *(ITEM_IDS[i] in self.items for i in condition.get("items", ())),
             *(bool(self.status_flags1 >> getattr(sym, f) & 1)
               for f in condition.get("status_flags1", ())),
+            *(bool(self.status_flags4 >> getattr(sym, f) & 1)
+              for f in condition.get("status_flags4", ())),
             *(self.hidden_objects is not None and self.hidden_objects >> TOGGLE_IDS[t] & 1 == 1
               for t in condition.get("objects_hidden", ())),
             self.money >= condition.get("money", 0),
@@ -198,6 +207,7 @@ class MapGrid:
     tiles: list[bytearray]
     blocked: set[tuple[int, int]] = field(default_factory=set)
     boulders: set[tuple[int, int]] = field(default_factory=set)
+    items: set[tuple[int, int]] = field(default_factory=set)   # objets au sol (à ramasser)
 
     @classmethod
     def build(cls, name: str, progress: Progress,
@@ -228,11 +238,14 @@ class MapGrid:
                 continue
             if live is not None:
                 if obj.index in live:
-                    target = grid.boulders if obj.sprite == BOULDER_SPRITE else grid.blocked
+                    target = (grid.boulders if obj.sprite == BOULDER_SPRITE
+                              else grid.items if obj.item else grid.blocked)
                     target.add(live[obj.index])
                 continue
             if obj.sprite == BOULDER_SPRITE:
                 grid.boulders.add((obj.x, obj.y))
+            elif obj.item:
+                grid.items.add((obj.x, obj.y))
             elif obj.movement == "STAY":
                 grid.blocked.add((obj.x, obj.y))
         for gate in gates():
@@ -290,6 +303,7 @@ class Navigator:
         self._pairs = {kind: {(p["tileset"], frozenset(p["tiles"])) for p in pairs}
                        for kind, pairs in rules["tile_pair_collisions"].items()}
         self._passable = {ts: set(info["passable"]) for ts, info in world_rules()["tilesets"].items()}
+        self._warp_tiles = {ts: set(info["warp_tiles"]) for ts, info in world_rules()["tilesets"].items()}
 
     @classmethod
     def from_state(cls, state, abilities: Ability | None = None) -> Navigator:
@@ -327,6 +341,11 @@ class Navigator:
     def neighbors(self, sq: Square) -> Iterator[Square]:
         grid = self.grid(sq.map)
         data, ts = grid.data, grid.data.tileset
+        if data.spinners and (sq.x, sq.y) in data.spinners:
+            # Dalle tournante : le script impose le déplacement jusqu'à la case d'arrivée.
+            dx, dy = data.spinners[(sq.x, sq.y)]
+            yield Square(sq.map, sq.x + dx, sq.y + dy)
+            return
         here = grid.tile(sq.x, sq.y)
         on_water = self._is_water(ts, here)
         for name, (dx, dy) in DIRECTIONS.items():
@@ -345,10 +364,36 @@ class Navigator:
             if self._pair_blocked(ts, here, there, on_water):
                 continue
             if self.enterable(grid, nx, ny):
-                yield Square(sq.map, nx, ny)
-        warp = data.warp_at(sq.x, sq.y)
-        if warp is not None:
-            yield from self._warp_targets(sq.map, warp.map, warp.warp, (sq.x, sq.y))
+                if self.immediate_warp(grid, nx, ny):
+                    # Poser le pied sur une porte ou un escalier téléporte aussitôt.
+                    yield from self.warp_destinations(data, nx, ny)
+                else:
+                    yield Square(sq.map, nx, ny)
+        if data.warp_at(sq.x, sq.y) is not None:
+            yield from self.warp_destinations(data, sq.x, sq.y)
+
+    def immediate_warp(self, grid: MapGrid, x: int, y: int) -> bool:
+        """Warp déclenché dès qu'on entre sur la case (tuile de porte ou de warp du
+        tileset) ; les autres (tapis au bord d'une carte) demandent d'appuyer vers le bord."""
+        return grid.data.warp_at(x, y) is not None and grid.tile(x, y) in self._warp_tiles[grid.data.tileset]
+
+    def warp_destinations(self, data: MapData, x: int, y: int) -> Iterator[Square]:
+        warp = data.warp_at(x, y)
+        if warp is None:
+            return
+        if data.elevator is not None:
+            yield from self.elevator_exits(data)
+        else:
+            yield from self._warp_targets(data.name, warp.map, warp.warp, (x, y))
+
+    def elevator_exits(self, data: MapData) -> Iterator[Square]:
+        """Sortie d'une cabine : l'étage choisi au panneau (tous, si on peut s'en servir)."""
+        if not all(ITEM_IDS[i] in self.progress.items for i in data.elevator.requires_items):
+            return
+        for floor in data.elevator.floors:
+            warps = load_map(floor.map).warps
+            if 1 <= floor.warp <= len(warps):
+                yield Square(floor.map, warps[floor.warp - 1].x, warps[floor.warp - 1].y)
 
     def _across_connection(self, data: MapData, sq: Square, direction: str) -> Square | None:
         edge = next((e for e, d in EDGE_OF.items() if d == direction), None)

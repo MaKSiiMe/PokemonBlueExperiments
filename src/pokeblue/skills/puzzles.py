@@ -63,7 +63,7 @@ class TrashCanSkill(Navigating, BaseSkill):
     def _act(self, state: GameState) -> Button | None:
         mode = detect_mode(state)
         if mode is not Mode.OVERWORLD:
-            return dialog_button(state)
+            return dialog_button(state, choose=self.menu_choice)
         if state.flag(SECOND_LOCK):
             self.done = True
             return None

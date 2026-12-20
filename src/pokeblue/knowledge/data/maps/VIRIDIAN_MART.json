@@ -69,6 +69,8 @@
   }
  ],
  "gym_leader_no": null,
+ "elevator": null,
+ "spinners": [],
  "padded_blocks": 0,
  "blocks": "12131309160f141418191515171a0b0f",
  "wild": null,

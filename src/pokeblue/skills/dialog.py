@@ -5,6 +5,7 @@ Politique hors combat :
 - question OUI/NON : NON pour un surnom, OUI sinon (prendre un objet, choisir un
   starter, accepter un échange de script…), ou la réponse imposée par l'objectif ;
 - infirmière (SOIGNER/ANNULER) : SOIGNER ;
+- menu contenant l'option `choose` de l'objectif (distributeur…) : cette option ;
 - autre menu inattendu (menu Start resté ouvert, liste…) : B pour le refermer.
 
 Le skill réussit dès que le jeu est revenu dans l'overworld.
@@ -26,7 +27,8 @@ def answer_yes_no(text: str, prefer: str | None = None) -> str:
     return "NO" if "NICKNAME" in text.upper() else "YES"
 
 
-def dialog_button(state: GameState, prefer: str | None = None) -> Button | None:
+def dialog_button(state: GameState, prefer: str | None = None,
+                  choose: str | None = None) -> Button | None:
     """Bouton à presser face au texte ou au menu affiché (None : rien à faire)."""
     mode = detect_mode(state)
     if mode is Mode.TRANSITION or mode is Mode.OVERWORLD:
@@ -37,6 +39,8 @@ def dialog_button(state: GameState, prefer: str | None = None) -> Button | None:
     menu = read_menu(screen)
     if menu is None:
         return "a"
+    if choose and menu.index_of(choose) >= 0:
+        return menu.press_towards(menu.index_of(choose))
     yes, no = menu.index_of("YES"), menu.index_of("NO")
     if yes >= 0 and no >= 0:
         answer = answer_yes_no(screen_text(screen), prefer)

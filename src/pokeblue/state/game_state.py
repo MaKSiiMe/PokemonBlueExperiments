@@ -218,6 +218,7 @@ class GameState:
     lcd_on: bool                         # bit B_LCDC_ENABLE de rLCDC
     window_y: int                        # hWY
     joy_ignore: int                      # wJoyIgnore (boutons ignorés pendant les scripts)
+    status_flags4: int = 0               # wStatusFlags4 (ex. BIT_GOT_LAPRAS)
 
     @classmethod
     def from_memory(cls, mem: MemorySnapshot) -> GameState:
@@ -263,6 +264,7 @@ class GameState:
             lcd_on=bool(mem[sym.R_LCDC] >> sym.B_LCDC_ENABLE & 1),
             window_y=mem[sym.H_WY],
             joy_ignore=mem[sym.W_JOY_IGNORE],
+            status_flags4=mem[sym.W_STATUS_FLAGS4],
         )
 
     # ── Requêtes ──────────────────────────────────────────────────────────────

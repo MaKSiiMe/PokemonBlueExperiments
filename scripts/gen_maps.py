@@ -96,6 +96,7 @@ def _tilesets(root: Path, consts: AsmConstants, tileset_names: list[str]) -> dic
                 coll[name] = [consts.eval(a) for a in args]
             pending = []
 
+    warp_tiles, door_tiles = _warp_and_door_tiles(root, consts, tileset_names)
     headers = [args for line in logical_lines(root / "data/tilesets/tileset_headers.asm")
                if (args := macro_args(line, "tileset")) is not None]
     if len(headers) != len(tileset_names):
@@ -110,8 +111,57 @@ def _tilesets(root: Path, consts: AsmConstants, tileset_names: list[str]) -> dic
             "passable": coll[label],
             "grass_tile": grass_tile if grass_tile >= 0 else None,
             "counter_tiles": counters,
+            # Tuiles qui déclenchent un warp dès qu'on y pose le pied
+            # (IsPlayerStandingOnDoorTileOrWarpTile, engine/overworld/player_state.asm).
+            "warp_tiles": sorted(set(warp_tiles.get(const_name, [])) | set(door_tiles.get(const_name, []))),
         }
     return tilesets
+
+
+def _outside_macros(path: Path):
+    """Lignes logiques hors des définitions MACRO … ENDM."""
+    inside = False
+    for line in logical_lines(path):
+        if line.upper().startswith("MACRO"):
+            inside = True
+        elif line.upper().startswith("ENDM"):
+            inside = False
+        elif not inside:
+            yield line
+
+
+def _warp_and_door_tiles(root: Path, consts: AsmConstants,
+                         tileset_names: list[str]) -> tuple[dict, dict]:
+    """data/tilesets/warp_tile_ids.asm (listes enchaînées par « fallthrough »,
+    terminées par la macro warp_tiles) et door_tile_ids.asm (dbw TILESET, .Liste)."""
+    pointers, lists, open_labels, values = [], {}, [], []
+    for line in _outside_macros(root / "data/tilesets/warp_tile_ids.asm"):
+        if line.startswith("dw ."):
+            pointers.append(line.split(".", 1)[1])
+        elif line.startswith(".") and line.endswith(":"):
+            open_labels.append((line[1:-1], len(values)))
+        elif line.startswith("db"):
+            values += [consts.eval(a) for a in macro_args(line, "db")]
+        elif line.startswith("warp_tiles"):
+            values += [consts.eval(a) for a in macro_args(line, "warp_tiles")]
+            for label, start in open_labels:
+                lists[label] = values[start:]
+            open_labels, values = [], []
+    if len(pointers) != len(tileset_names):
+        raise AsmError("warp_tile_ids.asm : nombre de tilesets incohérent")
+    warp = {ts: lists[label] for ts, label in zip(tileset_names, pointers, strict=True)}
+
+    door_ptr, door_lists, label = {}, {}, None
+    for line in _outside_macros(root / "data/tilesets/door_tile_ids.asm"):
+        if line.startswith("dbw"):
+            ts, target = macro_args(line, "dbw")
+            door_ptr[ts] = target.lstrip(".")
+        elif line.startswith(".") and line.endswith(":"):
+            label = line[1:-1]
+        elif line.startswith("door_tiles") and label:
+            door_lists[label] = [consts.eval(a) for a in macro_args(line, "door_tiles")]
+    door = {ts: door_lists[lbl] for ts, lbl in door_ptr.items()}
+    return warp, door
 
 
 def _db_table(path: Path, consts: AsmConstants, label: str, columns: int | None = None) -> list[list[int]]:
@@ -284,6 +334,71 @@ def _text_labels(root: Path, label: str) -> dict[str, str]:
     return out
 
 
+PAD_STEP = {"PAD_UP": (0, -1), "PAD_DOWN": (0, 1), "PAD_LEFT": (-1, 0), "PAD_RIGHT": (1, 0)}
+
+
+def _spinners(root: Path, label: str) -> list[list[int]]:
+    """Dalles tournantes : `map_coord_movement x, y, <Mouvement>` (scripts/<Carte>.asm)
+    et listes RLE `db PAD_…, n`. Résultat : [x, y, dx, dy], le déplacement total imposé
+    (DecodeArrowMovementRLE, home/map_objects.asm)."""
+    path = root / "scripts" / f"{label}.asm"
+    if not path.exists():
+        return []
+    moves: dict[str, list[tuple[str, int]]] = {}
+    entries, current = [], None
+    for line in logical_lines(path):
+        if line.endswith(":"):
+            current = line.rstrip(":")
+            continue
+        if line.startswith("map_coord_movement") and current and current.endswith("ArrowTilePlayerMovement"):
+            x, y, target = macro_args(line, "map_coord_movement")
+            entries.append((int(x), int(y), target))
+        elif line.startswith("db PAD_") and current:
+            pad, count = macro_args(line, "db")
+            moves.setdefault(current, []).append((pad, int(count)))
+    out = []
+    for x, y, target in entries:
+        dx = sum(PAD_STEP[pad][0] * n for pad, n in moves[target])
+        dy = sum(PAD_STEP[pad][1] * n for pad, n in moves[target])
+        out.append([x, y, dx, dy])
+    return out
+
+
+def _elevator(root: Path, label: str, signs: list[dict]) -> dict | None:
+    """scripts/<Ascenseur>.asm : étages (`<Label>Floors`) et arrivée de chacun
+    (`<Label>WarpMaps` : n° de warp, carte). La sortie de la cabine mène à l'étage
+    choisi au panneau (le bg_event de la carte), sinon à l'étage d'où l'on vient."""
+    path = root / "scripts" / f"{label}.asm"
+    if not path.exists():
+        return None
+    lines = list(logical_lines(path))
+    if f"{label}WarpMaps:" not in lines:
+        return None
+    floors, warps, section = [], [], None
+    for line in lines:
+        if line in (f"{label}Floors:", f"{label}WarpMaps:"):
+            section = line
+        elif line.endswith(":"):
+            section = None
+        elif section and line.startswith("db"):
+            args = macro_args(line, "db")
+            if section.endswith("Floors:") and args[0].startswith("FLOOR_"):
+                floors.append(args[0].removeprefix("FLOOR_"))
+            elif section.endswith("WarpMaps:"):
+                # n° de warp compté à partir de 0 (copié tel quel dans wWarpEntries),
+                # contrairement à warp_event : on le ramène à la convention des warps (1…).
+                warps.append({"warp": int(args[0]) + 1, "map": args[1]})
+    if len(floors) != len(warps) or len(signs) != 1:
+        raise AsmError(f"{label} : ascenseur mal formé")
+    text = path.read_text(encoding="utf-8")
+    return {
+        "panel": [signs[0]["x"], signs[0]["y"]],
+        "floors": [{"label": f, **w} for f, w in zip(floors, warps, strict=True)],
+        # Le panneau de l'ascenseur du Repaire Rocket exige la Clé Ascenseur.
+        "requires_items": ["LIFT_KEY"] if "LIFT_KEY" in text else [],
+    }
+
+
 def render(root: Path) -> dict[str, str]:
     consts, enumerated = load_constants(root)
     tileset_names = enumerated["constants/tileset_constants.asm"]
@@ -344,6 +459,8 @@ def render(root: Path) -> dict[str, str]:
             "connections": connections,
             "warps": objects["warps"], "signs": objects["signs"], "objects": objects["objects"],
             "gym_leader_no": gym_numbers.get(label),
+            "elevator": _elevator(root, label, objects["signs"]),
+            "spinners": _spinners(root, label),
             "padded_blocks": missing,
             "blocks": blk.hex(),
             "wild": None,

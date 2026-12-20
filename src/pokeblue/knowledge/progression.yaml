@@ -16,7 +16,8 @@
 #   approach        : comment déclencher l'action (baseline scriptée, Phase 3) :
 #                     map (défaut : carte cible), squares (cases de déclenchement d'un
 #                     script, relevées dans scripts/*.asm), object (objet à aborder),
-#                     face, interact ; ou skill (skill dédié : énigme…). Sans `approach`, on va parler au dresseur ciblé,
+#                     face, interact, choose (option à prendre dans le menu qui
+#                     s'ouvre) ; ou skill (skill dédié : énigme…). Sans `approach`, on va parler au dresseur ciblé,
 #                     ou à défaut on entre dans la carte cible.
 #   steps           : jalon en plusieurs temps : liste de {done_when, approach} ; on
 #                     suit la première étape dont `done_when` n'est pas vérifié.
@@ -185,30 +186,59 @@ milestones:
       - {items: [SODA_POP]}
       - {items: [LEMONADE]}
       - {status_flags1: [BIT_GAVE_SAFFRON_GUARDS_DRINK]}
+    # bg_event 10, 1 (distributeur) : on lui fait face depuis la case du dessous ;
+    # menu DrinkText (engine/events/vending_machine.asm), Eau Fraîche à ¥200.
+    approach: {squares: [[10, 2]], face: up, interact: true, choose: FRESH WATER}
 
   - id: find_rocket_hideout
     description: Trouver l'interrupteur derrière l'affiche du Casino
     requires: {milestones: [beat_lt_surge]}
     target: {map: GAME_CORNER}
     completes_when: {events: [EVENT_FOUND_ROCKET_HIDEOUT]}
+    steps:
+      # Le Rocket qui garde l'affiche s'en va (objet masqué) une fois battu.
+      - done_when: {objects_hidden: [TOGGLE_GAME_CORNER_ROCKET]}
+        approach: {object: GAMECORNER_ROCKET, interact: true}
+      # bg_event 9, 4 : l'affiche, vue depuis la case du dessous.
+      - approach: {squares: [[9, 5]], face: up, interact: true}
 
   - id: get_lift_key
     description: Récupérer la Clé Ascenseur au Repaire Rocket
     requires: {milestones: [find_rocket_hideout]}
     target: {map: ROCKET_HIDEOUT_B4F}
-    completes_when: {events: [EVENT_ROCKET_DROPPED_LIFT_KEY]}
+    # La clé n'apparaît qu'après avoir battu le 3e Rocket puis lui avoir reparlé
+    # (RocketHideoutB4FRocket3AfterBattleText) ; il faut ensuite la ramasser.
+    completes_when: {items: [LIFT_KEY]}
+    steps:
+      - done_when: {events: [EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_2]}
+        approach: {object: ROCKETHIDEOUTB4F_ROCKET3, interact: true}
+      - done_when: {events: [EVENT_ROCKET_DROPPED_LIFT_KEY]}
+        approach: {object: ROCKETHIDEOUTB4F_ROCKET3, interact: true}
+      - approach: {object: ROCKETHIDEOUTB4F_LIFT_KEY, interact: true}
 
   - id: beat_hideout_giovanni
     description: Battre Giovanni au Repaire Rocket (Scope Sylphe)
     requires: {milestones: [get_lift_key]}
     target: {map: ROCKET_HIDEOUT_B4F, trainer: {class: GIOVANNI, party: 1}}
-    completes_when: {events: [EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI]}
+    # Giovanni laisse le Scope Sylphe derrière lui (objet affiché après le combat).
+    completes_when: {events: [EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI], items: [SILPH_SCOPE]}
+    steps:
+      # La porte s'ouvre une fois les deux Rocket qui la gardent battus
+      # (CheckBothEventsSet, scripts/RocketHideoutB4F.asm).
+      - done_when: {events: [EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0]}
+        approach: {object: ROCKETHIDEOUTB4F_ROCKET1, interact: true}
+      - done_when: {events: [EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_1]}
+        approach: {object: ROCKETHIDEOUTB4F_ROCKET2, interact: true}
+      - done_when: {events: [EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI]}
+        approach: {object: ROCKETHIDEOUTB4F_GIOVANNI, interact: true}
+      - approach: {object: ROCKETHIDEOUTB4F_SILPH_SCOPE, interact: true}
 
   - id: beat_ghost_marowak
     description: Démasquer et battre l'Ossatueur spectral (Tour Pokémon 6F)
     requires: {milestones: [beat_hideout_giovanni, pokemon_tower_rival], items: [SILPH_SCOPE]}
     target: {map: POKEMON_TOWER_6F}
     completes_when: {events: [EVENT_BEAT_GHOST_MAROWAK]}
+    approach: {squares: [[10, 16]]}   # PokemonTower6FMarowakCoords
     recommended_level: 30
 
   - id: rescue_mr_fuji
@@ -216,12 +246,14 @@ milestones:
     requires: {milestones: [beat_ghost_marowak]}
     target: {map: POKEMON_TOWER_7F}
     completes_when: {events: [EVENT_RESCUED_MR_FUJI]}
+    approach: {object: POKEMONTOWER7F_MR_FUJI, interact: true}
 
   - id: get_poke_flute
     description: Recevoir la Pokéflûte de M. Fuji
     requires: {milestones: [rescue_mr_fuji]}
     target: {map: MR_FUJIS_HOUSE}
     completes_when: {events: [EVENT_GOT_POKE_FLUTE]}
+    approach: {object: MRFUJISHOUSE_MR_FUJI, interact: true}
 
   - id: wake_snorlax
     description: Réveiller un Ronflex (Route 12 ou 16) pour atteindre Parmanie
@@ -231,6 +263,10 @@ milestones:
       - {events: [EVENT_BEAT_ROUTE12_SNORLAX]}
       - {events: [EVENT_BEAT_ROUTE16_SNORLAX]}
     recommended_level: 30
+    # La Pokéflûte n'agit que sur l'une des quatre cases voisines du Ronflex
+    # (Route12SnorlaxFluteCoords, engine/items/item_effects.asm).
+    approach: {skill: use_item, map: ROUTE_12, item: POKE_FLUTE,
+               squares: [[10, 61], [10, 63], [9, 62], [11, 62]]}
 
   # ── Parmanie, Parc Safari ────────────────────────────────────────────────────
   - id: beat_koga
@@ -244,6 +280,7 @@ milestones:
     requires: {milestones: [wake_snorlax]}
     target: {map: SAFARI_ZONE_SECRET_HOUSE}
     completes_when: {events: [EVENT_GOT_HM03]}
+    approach: {object: SAFARIZONESECRETHOUSE_FISHING_GURU, interact: true}
 
   - id: get_gold_teeth
     description: Ramasser les Dents d'Or du gardien dans le Parc Safari
@@ -252,12 +289,14 @@ milestones:
     completes_when_any:
       - {items: [GOLD_TEETH]}
       - {events: [EVENT_GAVE_GOLD_TEETH]}
+    approach: {object: SAFARIZONEWEST_GOLD_TEETH, interact: true}
 
   - id: get_hm04_strength
     description: Rendre les Dents d'Or au gardien et recevoir la CS04 Force
     requires: {milestones: [get_gold_teeth]}
     target: {map: WARDENS_HOUSE}
     completes_when: {events: [EVENT_GOT_HM04]}
+    approach: {object: WARDENSHOUSE_WARDEN, interact: true}
 
   # ── Safrania, Sylphe SARL ────────────────────────────────────────────────────
   - id: give_drink_to_guards
@@ -265,6 +304,8 @@ milestones:
     requires: {milestones: [get_drink]}
     target: {map: ROUTE_5_GATE}
     completes_when: {status_flags1: [BIT_GAVE_SAFFRON_GUARDS_DRINK]}
+    # Le garde prend la boisson quand on s'avance sur les cases du verrou (Route5Gate.asm).
+    approach: {squares: [[3, 3], [4, 3]]}
 
   - id: get_card_key
     description: Trouver la Carte Magnétique de Sylphe SARL (5F)
@@ -285,6 +326,15 @@ milestones:
     target: {map: SILPH_CO_11F, trainer: {class: GIOVANNI, party: 2}}
     completes_when: {events: [EVENT_BEAT_SILPH_CO_GIOVANNI]}
 
+  - id: get_lapras
+    description: Recevoir Lokhlass d'un employé de Sylphe SARL (7F) — Surf et Force
+    requires: {milestones: [silph_co_rival]}
+    target: {map: SILPH_CO_7F}
+    completes_when: {status_flags4: [BIT_GOT_LAPRAS]}
+    # Choix de la baseline : la lignée de Bulbizarre n'apprend ni Surf ni Force
+    # (tmhm, base_stats) ; Lokhlass apprend les deux.
+    approach: {object: SILPHCO7F_SILPH_WORKER_M1, interact: true}
+
   - id: beat_sabrina
     description: Battre Morgane (Badge Marais)
     requires: {milestones: [give_drink_to_guards]}
@@ -294,7 +344,7 @@ milestones:
   # ── Cramois'Île, Jadielle ────────────────────────────────────────────────────
   - id: get_secret_key
     description: Trouver la Clé Secrète au sous-sol du Manoir Pokémon
-    requires: {milestones: [beat_koga, get_hm03_surf], abilities: [SURF]}
+    requires: {milestones: [beat_koga, get_hm03_surf, get_lapras], abilities: [SURF]}
     target: {map: POKEMON_MANSION_B1F}
     completes_when: {items: [SECRET_KEY]}
     recommended_level: 42

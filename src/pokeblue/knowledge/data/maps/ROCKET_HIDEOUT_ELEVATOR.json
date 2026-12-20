@@ -30,6 +30,33 @@
  ],
  "objects": [],
  "gym_leader_no": null,
+ "elevator": {
+  "panel": [
+   1,
+   1
+  ],
+  "floors": [
+   {
+    "label": "B1F",
+    "warp": 5,
+    "map": "ROCKET_HIDEOUT_B1F"
+   },
+   {
+    "label": "B2F",
+    "warp": 5,
+    "map": "ROCKET_HIDEOUT_B2F"
+   },
+   {
+    "label": "B4F",
+    "warp": 3,
+    "map": "ROCKET_HIDEOUT_B4F"
+   }
+  ],
+  "requires_items": [
+   "LIFT_KEY"
+  ]
+ },
+ "spinners": [],
  "padded_blocks": 0,
  "blocks": "444d474a4c4b4a204b484649",
  "wild": null,

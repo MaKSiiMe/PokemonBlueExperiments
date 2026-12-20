@@ -62,7 +62,7 @@ class HealSkill(Navigating, BaseSkill):
     def _act(self, state: GameState) -> Button | None:
         mode = detect_mode(state)
         if mode is not Mode.OVERWORLD:
-            return dialog_button(state)       # « Shall we heal your POKéMON? » → OUI
+            return dialog_button(state, choose=self.menu_choice)   # SOIGNER, étage d'ascenseur
         if self.talked:
             self.done = True
             return None

@@ -70,6 +70,20 @@ class WildTable:
 
 
 @dataclass(frozen=True, slots=True)
+class ElevatorFloor:
+    label: str        # texte du menu des étages (ex. "B4F")
+    map: str
+    warp: int         # n° du warp d'arrivée, à partir de 1
+
+
+@dataclass(frozen=True, slots=True)
+class Elevator:
+    panel: tuple[int, int]                 # bg_event du panneau
+    floors: tuple[ElevatorFloor, ...]
+    requires_items: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class MapData:
     id: int
     name: str
@@ -87,6 +101,8 @@ class MapData:
     gym_leader_no: int | None
     blocks: bytes             # n° de bloc, width × height (fichier .blk)
     tiles: tuple[bytes, ...]  # une ligne par rangée de cases
+    elevator: Elevator | None = None
+    spinners: dict[tuple[int, int], tuple[int, int]] | None = None   # dalle → déplacement imposé
 
     @property
     def square_width(self) -> int:
@@ -134,6 +150,12 @@ def _from_json(raw: dict) -> MapData:
         gym_leader_no=raw["gym_leader_no"],
         blocks=bytes.fromhex(raw["blocks"]),
         tiles=tuple(bytes.fromhex(row) for row in raw["tiles"]),
+        elevator=Elevator(
+            panel=tuple(raw["elevator"]["panel"]),
+            floors=tuple(ElevatorFloor(**f) for f in raw["elevator"]["floors"]),
+            requires_items=tuple(raw["elevator"]["requires_items"]),
+        ) if raw.get("elevator") else None,
+        spinners={(x, y): (dx, dy) for x, y, dx, dy in raw.get("spinners", [])} or None,
     )
 
 
