@@ -9,6 +9,7 @@
     pokeblue train         entraîne un skill (MaskablePPO), checkpoints et TensorBoard
     pokeblue forge-battles banque de combats de fin de jeu (arènes 5-8, Conseil 4, Champion)
     pokeblue battle-bench  compare politiques de combat scriptée et apprise
+    pokeblue league-bench  Conseil 4 enchaîné (PV, PP et objets conservés d'un combat à l'autre)
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pokeblue.tools import (
     collect_battles,
     evaluate,
     forge_battles,
+    league_bench,
     make_states,
     overlay,
     play,
@@ -37,6 +39,7 @@ COMMANDS = {
     "collect-battles": (collect_battles, "banque de départs de combats pour l'apprentissage"),
     "train": (train, "entraîne un skill appris (MaskablePPO)"),
     "forge-battles": (forge_battles, "banque de combats de fin de jeu (arènes 5-8, Ligue)"),
+    "league-bench": (league_bench, "Conseil 4 enchaîné, PV/PP/objets conservés"),
     "battle-bench": (battle_bench, "compare des politiques de combat sur des départs de test"),
 }
 

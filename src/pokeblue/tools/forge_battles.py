@@ -24,13 +24,16 @@ from pathlib import Path
 
 from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
 from pokeblue.knowledge.gen1_data import SPECIES, TRAINER_PARTIES
-from pokeblue.rl.forge import ForgedMon, forge_battle
+from pokeblue.rl.forge import ForgedMon, arm_battle, bag_bytes, write_bytes, write_party
+from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 
 # Dresseurs qui comptent pour la fin du jeu : (classe, n° d'équipe, badges avant le combat)
 BOSSES = [("KOGA", 1, 4), ("SABRINA", 1, 5), ("BLAINE", 1, 6), ("GIOVANNI", 3, 7),
           ("LORELEI", 1, 8), ("BRUNO", 1, 8), ("AGATHA", 1, 8), ("LANCE", 1, 8),
+          ("RIVAL3", 1, 8), ("RIVAL3", 2, 8), ("RIVAL3", 3, 8)]
+LEAGUE = [("LORELEI", 1, 8), ("BRUNO", 1, 8), ("AGATHA", 1, 8), ("LANCE", 1, 8),
           ("RIVAL3", 1, 8), ("RIVAL3", 2, 8), ("RIVAL3", 3, 8)]
 # Équipes plausibles : lignée du starter, Lokhlass (Sylphe SARL), Pokémon faciles à
 # obtenir en chemin. La première espèce mène l'équipe.
@@ -57,6 +60,23 @@ def random_team(rng: random.Random, boss_level: int) -> list[ForgedMon]:
     return team
 
 
+def apply_fatigue(emu: Emulator, rng: random.Random) -> None:
+    """Équipe entamée comme au fil du Conseil 4 : PV entre 30 et 100 %, PP partiellement
+    dépensés, parfois un Pokémon (autre que le premier) K.O. ; sac de soins variable."""
+    from pokeblue.knowledge.gen1_data import MOVES
+
+    s = GameState.from_memory(emu.snapshot())
+    for i, mon in enumerate(s.party):
+        base = sym.W_PARTY_MON1 + i * sym.PARTYMON_STRUCT_LENGTH
+        hp = 0 if i and rng.random() < 0.1 else max(1, round(mon.max_hp * rng.uniform(0.3, 1.0)))
+        write_bytes(emu, {base + sym.MON_HP: hp.to_bytes(2, "big")})
+        pp = bytes(rng.randint(MOVES[m].pp // 3, MOVES[m].pp) if m else 0 for m in mon.moves)
+        write_bytes(emu, {base + sym.MON_PP: pp})
+    bag = {"HYPER_POTION": rng.randint(0, 5), "SUPER_POTION": rng.randint(0, 5),
+           "FULL_RESTORE": rng.choice((0, 0, 1, 2))}
+    write_bytes(emu, bag_bytes(bag))
+
+
 def overworld_states(bank: Path, limit: int = 40) -> list[bytes]:
     states = []
     for index in sorted(bank.glob("seed_*/events/index.jsonl")):
@@ -70,12 +90,13 @@ def overworld_states(bank: Path, limit: int = 40) -> list[bytes]:
     return states
 
 
-def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out: Path) -> int:
+def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out: Path,
+               bosses: list = BOSSES, fatigue: bool = False) -> int:
     rng = random.Random(seed)
     folder = out / f"seed_{seed:03d}"
     folder.mkdir(parents=True, exist_ok=True)
     count = 0
-    for trainer, party, badges in BOSSES:
+    for trainer, party, badges in bosses:
         boss_level = max(lv for _, lv in TRAINER_PARTIES[trainer][party - 1])
         for k in range(per_boss):
             emu.load_state(rng.choice(starts))
@@ -85,7 +106,10 @@ def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out
                 if detect_mode(s) is Mode.OVERWORLD and not s.scripted and s.battle is None:
                     break
             team = random_team(rng, boss_level)
-            forge_battle(emu, team, trainer, party, seed=rng.randrange(1 << 30))
+            write_party(emu, team, seed=rng.randrange(1 << 30))
+            if fatigue:
+                apply_fatigue(emu, rng)
+            arm_battle(emu, trainer, party)
             for _ in range(200):
                 emu.tick(TICKS_PER_ACTION)
                 s = GameState.from_memory(emu.snapshot())
@@ -93,12 +117,13 @@ def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out
                     break
             if s.battle is None:
                 continue
-            name = f"{trainer.lower()}{party}_{k:02d}.state.gz"
+            name = f"{trainer.lower()}{party}_{k:02d}{'f' if fatigue else ''}.state.gz"
             (folder / name).write_bytes(gzip.compress(emu.save_state(), compresslevel=6))
             record = {"file": name, "seed": seed, "step": count, "map": trainer, "kind": "trainer",
                       "battle_type": 0, "enemy_party_count": len(TRAINER_PARTIES[trainer][party - 1]),
                       "party": [[SPECIES[m.species].name, m.level] for m in s.party],
-                      "badges": badges, "milestone": f"forged:{trainer}:{party}"}
+                      "badges": badges,
+                      "milestone": f"forged{'-fatigue' if fatigue else ''}:{trainer}:{party}"}
             with open(folder / "index.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")
             count += 1
@@ -111,6 +136,9 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--source", type=Path, default=Path("data/battles/baseline"),
                    help="banque dont on prend les sauvegardes d'overworld (events/)")
     p.add_argument("--rom", default="ROMs/PokemonBlue.gb")
+    p.add_argument("--league-only", action="store_true", help="Conseil 4 et Champion seulement")
+    p.add_argument("--fatigue", action="store_true",
+                   help="équipe entamée (PV, PP, K.O., sac variable) comme en cours de Ligue")
     p.add_argument("--out", type=Path, default=Path("data/battles/forged"))
 
 
@@ -119,6 +147,7 @@ def run(args: argparse.Namespace) -> int:
     total = 0
     with Emulator(args.rom) as emu:
         for seed in parse_seeds(args.seeds):
-            total += forge_seed(emu, seed, starts, args.per_boss, args.out)
-    print(f"{total} combats forgés → {args.out} ({len(BOSSES)} dresseurs, {args.per_boss} par lot)")
+            total += forge_seed(emu, seed, starts, args.per_boss, args.out,
+                                LEAGUE if args.league_only else BOSSES, args.fatigue)
+    print(f"{total} combats forgés → {args.out} ({args.per_boss} par dresseur et par lot)")
     return 0

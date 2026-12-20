@@ -140,12 +140,36 @@ def party_bytes(team: list[ForgedMon], seed: int = 0) -> dict[int, bytes]:
     return writes
 
 
+def write_bytes(emu, writes: dict[int, bytes]) -> None:
+    for address, data in writes.items():
+        for k, b in enumerate(data):
+            emu.write(address + k, b)
+
+
+def write_party(emu, team: list[ForgedMon], seed: int = 0) -> None:
+    write_bytes(emu, party_bytes(team, seed))
+
+
+def bag_bytes(items: dict[str, int]) -> dict[int, bytes]:
+    """Sac remplacé par `items` (nom pokered → quantité), terminé par 0xFF."""
+    from pokeblue.knowledge.gen1_data import ITEM_IDS
+
+    pairs = [(ITEM_IDS[name], min(qty, 99)) for name, qty in items.items() if qty > 0]
+    pairs = pairs[:sym.BAG_ITEM_CAPACITY]
+    raw = bytes(b for item, qty in pairs for b in (item, qty)) + bytes([PARTY_TERMINATOR])
+    return {sym.W_NUM_BAG_ITEMS: bytes([len(pairs)]), sym.W_BAG_ITEMS: raw}
+
+
+def arm_battle(emu, trainer_class: str, party_no: int) -> None:
+    """Arme un combat de dresseur avec l'équipe actuelle du joueur (PV, PP et statuts
+    conservés) : il démarre au prochain tour de la boucle de l'overworld."""
+    emu.write(sym.W_CUR_OPPONENT, OPP_ID_OFFSET + TRAINER_IDS[trainer_class])
+    emu.write(sym.W_TRAINER_NO, party_no)
+
+
 def forge_battle(emu, team: list[ForgedMon], trainer_class: str, party_no: int,
                  seed: int = 0) -> None:
     """Écrit l'équipe et arme le combat ; il démarre au prochain tour de la boucle de
     l'overworld (l'émulateur doit être dans l'overworld, hors script)."""
-    for address, data in party_bytes(team, seed).items():
-        for k, b in enumerate(data):
-            emu.write(address + k, b)
-    emu.write(sym.W_CUR_OPPONENT, OPP_ID_OFFSET + TRAINER_IDS[trainer_class])
-    emu.write(sym.W_TRAINER_NO, party_no)
+    write_party(emu, team, seed)
+    arm_battle(emu, trainer_class, party_no)
