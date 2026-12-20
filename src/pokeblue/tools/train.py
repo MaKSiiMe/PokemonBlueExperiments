@@ -21,7 +21,15 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--name", help="remplace `name` (dossier du run)")
     p.add_argument("--total-timesteps", type=int, help="remplace `total_timesteps` (décisions)")
     p.add_argument("--n-envs", type=int, help="remplace `n_envs` (instances PyBoy)")
-    p.add_argument("--resume", help="reprend depuis un modèle .zip (compteur conservé)")
+    p.add_argument("--resume", help="reprend depuis un modèle .zip (compteur conservé) ; "
+                   "'auto' : le plus récent du dossier du run s'il y en a un")
+
+
+def latest_model(run_dir: Path) -> str | None:
+    """Modèle le plus récent d'un run (checkpoints, latest.zip, interrupted.zip)."""
+    candidates = [*run_dir.glob("checkpoints/*.zip"), *run_dir.glob("latest.zip"),
+                  *run_dir.glob("interrupted.zip")]
+    return str(max(candidates, key=lambda p: p.stat().st_mtime)) if candidates else None
 
 
 def run(args: argparse.Namespace) -> int:
@@ -34,6 +42,10 @@ def run(args: argparse.Namespace) -> int:
         config.total_timesteps = args.total_timesteps
     if args.n_envs:
         config.n_envs = args.n_envs
-    run_dir = train(config, resume=args.resume)
+    resume = args.resume
+    if resume == "auto":
+        resume = latest_model(config.run_dir)
+        print(f"reprise : {resume}" if resume else "nouveau run", flush=True)
+    run_dir = train(config, resume=resume)
     print(f"run : {run_dir}")
     return 0

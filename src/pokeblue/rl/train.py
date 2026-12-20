@@ -125,9 +125,41 @@ def _callbacks(config: TrainConfig):
             OutcomeCallback(), BenchCallback()]
 
 
+def lean_subproc_vec_env(env_fns):
+    """SubprocVecEnv dont les sous-processus n'importent pas torch (vec_worker)."""
+    import multiprocessing as mp
+
+    from stable_baselines3.common.vec_env import SubprocVecEnv, VecEnv
+
+    from pokeblue.rl.vec_worker import PickledFn, worker
+
+    class LeanSubprocVecEnv(SubprocVecEnv):
+        def __init__(self, fns) -> None:      # noqa: D107 — reprend SubprocVecEnv.__init__
+            self.waiting, self.closed = False, False
+            ctx = mp.get_context("forkserver")
+            self.remotes, self.work_remotes = zip(*[ctx.Pipe() for _ in fns], strict=True)
+            self.processes = []
+            for work_remote, remote, fn in zip(self.work_remotes, self.remotes, fns, strict=True):
+                process = ctx.Process(target=worker, args=(work_remote, remote, PickledFn(fn)),
+                                      daemon=True)
+                process.start()
+                self.processes.append(process)
+                work_remote.close()
+            self.remotes[0].send(("get_spaces", None))
+            observation_space, action_space = self.remotes[0].recv()
+            VecEnv.__init__(self, len(fns), observation_space, action_space)
+
+        def env_is_wrapped(self, wrapper_class, indices=None):
+            # Envoyer la classe (ex. Monitor) ferait importer SB3 au worker ; nos
+            # environnements ne sont jamais enveloppés.
+            return [False] * len(self._get_indices(indices))
+
+    return LeanSubprocVecEnv(env_fns)
+
+
 def train(config: TrainConfig, resume: str | None = None) -> Path:
     from sb3_contrib import MaskablePPO
-    from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
+    from stable_baselines3.common.vec_env import VecMonitor
 
     run_dir = config.run_dir
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -143,7 +175,7 @@ def train(config: TrainConfig, resume: str | None = None) -> Path:
         print(format_summary("[baseline scriptée]", ref["summary"]), flush=True)
 
     envs = [_make_env(config.env, config.seed * 1000 + i) for i in range(config.n_envs)]
-    venv = VecMonitor(SubprocVecEnv(envs) if config.n_envs > 1 else _single(envs[0]))
+    venv = VecMonitor(lean_subproc_vec_env(envs) if config.n_envs > 1 else _single(envs[0]))
     try:
         if resume:
             model = MaskablePPO.load(resume, env=venv, device=config.device,

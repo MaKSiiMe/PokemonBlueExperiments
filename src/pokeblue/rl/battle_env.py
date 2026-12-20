@@ -10,9 +10,10 @@ lecture des menus, et le modèle obtenu se branche tel quel dans l'orchestrateur
 
 Récompense (RewardConfig) : dégâts infligés et subis (fractions de PV), K.O. de part
 et d'autre, petite pénalité par décision, puis issue du combat (victoire, défaite,
-fuite). Une fuite vaut `escape_when_asked` quand l'objectif tiré pour l'épisode la
-demande (comme `flee_wild` de la stratégie, visible dans l'observation), `escape`
-sinon.
+fuite). Quand l'objectif tiré pour l'épisode demande de fuir (comme `flee_wild` de
+la stratégie, visible dans l'observation), une fuite vaut `escape_when_asked` et une
+victoire `win_when_flee_asked` (négatif : le combat a coûté du temps) ; sinon une
+fuite vaut `escape`.
 """
 
 from __future__ import annotations
@@ -66,6 +67,7 @@ class RewardConfig:
     loss: float = -1.0
     escape: float = -0.1           # fuite non demandée
     escape_when_asked: float = 0.5
+    win_when_flee_asked: float = -0.3   # gagner quand on devait fuir : temps perdu
     enemy_ko: float = 0.2
     own_ko: float = -0.3
     damage_dealt: float = 0.3      # par PV adverse entier retiré
@@ -251,7 +253,7 @@ class BattleEnv(gym.Env):
     def _outcome_reward(self) -> float:
         r = self.config.reward
         if self.outcome == "win":
-            return r.win
+            return r.win_when_flee_asked if self.flee_asked else r.win
         if self.outcome == "loss":
             return r.loss
         return r.escape_when_asked if self.flee_asked else r.escape

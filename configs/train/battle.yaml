@@ -6,12 +6,13 @@
 # Graines 0-9 pour l'entraînement, 10-11 pour le banc de test (jamais vues).
 #
 # Machine cible : Legion (12 threads, ~7 Go de RAM sous WSL, RTX 3060 6 Go). Le réseau
-# est un petit MLP : le CPU suffit et laisse la carte libre ; ~8 instances PyBoy.
+# est un petit MLP : le CPU suffit. 20 instances PyBoy (~110 Mo chacune, worker sans
+# torch) : ~115 décisions/s, soit ~5 h pour 2 M décisions (mesuré le 20/12).
 
 name: battle-v1
 out: runs/battle
 total_timesteps: 2000000
-n_envs: 8
+n_envs: 20
 seed: 0
 device: cpu
 checkpoint_every: 100000
@@ -19,7 +20,7 @@ net_arch: [256, 256]
 
 ppo:
   learning_rate: 0.0003
-  n_steps: 256              # par environnement : 2048 décisions par mise à jour
+  n_steps: 128              # par environnement : 2560 décisions par mise à jour
   batch_size: 512
   n_epochs: 10
   gamma: 0.98               # combats courts (10 à 40 décisions)
@@ -41,6 +42,7 @@ env:
     loss: -1.0
     escape: -0.1
     escape_when_asked: 0.5
+    win_when_flee_asked: -0.3
     enemy_ko: 0.2
     own_ko: -0.3
     damage_dealt: 0.3
