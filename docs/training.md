@@ -135,6 +135,40 @@ après un run complet : faire au moins aussi bien que la baseline contre les dre
 avec plus de PV restants, puis une partie complète (`pokeblue eval`) avec moins de K.O.
 et de blackouts.
 
+## Palier « avant Pierre » (20/12)
+
+`configs/train/battle-badge1.yaml` : uniquement les combats commencés sans badge
+(607 pour l'entraînement, 109 pour le test, dont 8 dresseurs), 150 000 décisions,
+environ 25 min. Le modèle plafonne dès 50 000 à 75 000 décisions.
+
+Banc (109 combats de test, mêmes départs pour chaque politique) :
+
+| politique | dresseurs gagnés | défaites | objets de soin utilisés | récompense |
+|---|---|---|---|---|
+| baseline scriptée | 62 % | 3 % | 7 | +1,10 |
+| v1 (sans coût des objets) | 75 % | 2 % | **90** | +1,21 |
+| v2 (objet = −0,15) | 75 % | 2 % | 4 | +1,17 |
+
+Partie complète jusqu'à Pierre (`pokeblue eval --runs 8 --first-seed 20 --stop-at
+beat_brock`, graines 20 à 27 jamais vues) :
+
+| politique | Pierre battu | actions : médiane (min–max) | K.O. (8 parties) |
+|---|---|---|---|
+| baseline scriptée | 8/8 | 9 470 (7 970–10 170) | 7 |
+| v1 | 8/8 | 9 185 (8 430–11 330) | 12 |
+| v2 | 8/8 | 8 930 (8 190–11 270) | 8 |
+
+Enseignements :
+- **Le banc seul peut tromper.** v1 gardait ses PV en buvant des Potions : excellent au
+  banc, mais plus de K.O. en partie complète, faute d'objets. Toute ressource
+  consommée doit avoir un coût dans la récompense, et chaque palier se juge en partie
+  complète.
+- v2 arrive à Pierre environ 6 % plus vite, pour autant de K.O. que la baseline. Sur
+  8 parties, l'écart reste dans le bruit : un gain modeste, pas une démonstration. Le
+  début du jeu laisse peu de marge (Bulbizarre seul, Fouet Lianes contre Pierre).
+- À vérifier : le compteur de blackouts du runner dépasse celui des K.O. (15 contre 7
+  pour la baseline). Il compte probablement plusieurs fois le même blackout.
+
 ## Limites connues
 
 - **La banque s'arrête au 4ᵉ badge**, parce que la baseline bloque à `get_drink`
