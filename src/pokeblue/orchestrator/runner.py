@@ -23,13 +23,13 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
-from pokeblue.knowledge.gen1_data import MAPS, SPECIES
+from pokeblue.knowledge.gen1_data import EVENTS, MAPS, SPECIES
 from pokeblue.knowledge.navigation import Progress
 from pokeblue.knowledge.progression import completed, next_milestone
 from pokeblue.orchestrator.core import Orchestrator, SkillEvent
 from pokeblue.orchestrator.strategy import Strategy, StrategyConfig
 from pokeblue.state import ram_symbols as sym
-from pokeblue.state.game_state import GameState
+from pokeblue.state.game_state import GameState, set_bits
 
 BADGES = ("BOULDERBADGE", "CASCADEBADGE", "THUNDERBADGE", "RAINBOWBADGE",
           "SOULBADGE", "MARSHBADGE", "VOLCANOBADGE", "EARTHBADGE")
@@ -51,6 +51,7 @@ class RunConfig:
     battle_bank_dir: str | None = None   # sauvegarde chaque début de combat (pokeblue.rl)
     battle_policy: str | None = None     # modèle de combat appris (sinon baseline scriptée)
     stop_at: str | None = None           # arrêt dès ce jalon atteint (palier d'évaluation)
+    event_bank_dir: str | None = None    # sauvegarde à chaque drapeau d'événement levé
 
 
 @dataclass
@@ -142,6 +143,10 @@ def run_episode(config: RunConfig) -> RunResult:
         bank = Path(config.battle_bank_dir) if config.battle_bank_dir else None
         if bank:
             bank.mkdir(parents=True, exist_ok=True)
+        events_dir = Path(config.event_bank_dir) / "events" if config.event_bank_dir else None
+        if events_dir:
+            events_dir.mkdir(parents=True, exist_ok=True)
+        prev_flags = None
         orch = Orchestrator(Strategy(config.strategy), on_failure=on_failure, seed=config.seed,
                             battle_policy=policy)
         state = GameState.from_memory(emu.snapshot())
@@ -156,6 +161,17 @@ def run_episode(config: RunConfig) -> RunResult:
                 with open(bank / "index.jsonl", "a", encoding="utf-8") as f:
                     f.write(json.dumps(battle_record(state, config.seed, step, name)) + "\n")
             in_battle = state.battle is not None
+            if events_dir and prev_flags is not None and state.event_flags != prev_flags:
+                new = [f for f in set_bits(state.event_flags & ~prev_flags) if f in EVENTS]
+                if new:
+                    name = f"{step:06d}.state.gz"
+                    (events_dir / name).write_bytes(gzip.compress(emu.save_state(), compresslevel=6))
+                    with open(events_dir / "index.jsonl", "a", encoding="utf-8") as f:
+                        f.write(json.dumps({"file": name, "seed": config.seed, "step": step,
+                                            "events": [EVENTS[e] for e in new],
+                                            "map": MAPS[state.map_id].name,
+                                            "badges": state.n_badges}) + "\n")
+            prev_flags = state.event_flags
             button = orch.step(state)
             if orch.finished:
                 result.stop_reason = "champion"

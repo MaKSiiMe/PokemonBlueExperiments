@@ -44,6 +44,7 @@ class StrategyConfig:
     min_potions: int = 3             # en dessous : passer en boutique…
     buy_potions: int = 5             # … en acheter autant…
     shop_money: int = 1500           # … si l'on a au moins cet argent
+    starter: str = "BULBASAUR"       # BULBASAUR, CHARMANDER ou SQUIRTLE (Pokéball du labo)
 
 
 def max_level(state: GameState) -> int:
@@ -94,10 +95,17 @@ def trainer_object(m: Milestone) -> str | None:
     return None
 
 
-def milestone_goal(state: GameState, m: Milestone) -> Goal:
+STARTER_BALL = "OAKSLAB_{}_POKE_BALL"
+STARTERS = ("BULBASAUR", "CHARMANDER", "SQUIRTLE")
+
+
+def milestone_goal(state: GameState, m: Milestone, starter: str = "BULBASAUR") -> Goal:
     """`approach` du jalon (progression.yaml), sinon : parler au dresseur ciblé, ou à
-    défaut entrer dans la carte cible."""
+    défaut entrer dans la carte cible. `starter` remplace la Pokéball de Bulbizarre,
+    choix écrit dans progression.yaml."""
     approach = m.current_approach(Progress.from_state(state))
+    if approach and approach.get("object") == STARTER_BALL.format("BULBASAUR"):
+        approach = {**approach, "object": STARTER_BALL.format(starter)}
     if approach and "skill" in approach:
         return Goal(approach["skill"], {k: v for k, v in approach.items() if k != "skill"})
     if approach:
@@ -143,7 +151,7 @@ class Strategy:
         return self.milestone_goal(state, m)
 
     def milestone_goal(self, state: GameState, m: Milestone) -> Goal:
-        goal = milestone_goal(state, m)
+        goal = milestone_goal(state, m, self.config.starter)
         return Goal(goal.kind, {**goal.params, "milestone": m.id})
 
     def battle_goal(self, state: GameState) -> Goal:

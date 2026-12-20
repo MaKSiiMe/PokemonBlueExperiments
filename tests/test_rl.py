@@ -172,3 +172,9 @@ def test_battle_env_plays_real_battles(rom_path):
         assert outcomes <= {"win", "loss", "escape", "truncated"} and env.policy.illegal == 0
     finally:
         env.close()
+
+
+def test_all_fainted_ignores_mon_being_created():
+    """Réception du starter : le Pokémon existe un instant avec 0 PV sur 0 (faux blackout)."""
+    assert not state(party=[mon(hp=0, max_hp=0)]).all_fainted
+    assert state(party=[mon(hp=0, max_hp=20)]).all_fainted
