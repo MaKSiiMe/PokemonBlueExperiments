@@ -50,6 +50,7 @@ class RunConfig:
     stall_steps: int = 20_000            # arrêt si aucun jalon nouveau pendant N actions
     battle_bank_dir: str | None = None   # sauvegarde chaque début de combat (pokeblue.rl)
     battle_policy: str | None = None     # modèle de combat appris (sinon baseline scriptée)
+    stop_at: str | None = None           # arrêt dès ce jalon atteint (palier d'évaluation)
 
 
 @dataclass
@@ -158,6 +159,9 @@ def run_episode(config: RunConfig) -> RunResult:
             button = orch.step(state)
             if orch.finished:
                 result.stop_reason = "champion"
+                break
+            if config.stop_at and config.stop_at in result.milestones:
+                result.stop_reason = "milestone"
                 break
             if orch.stuck:
                 result.stop_reason = "stuck"

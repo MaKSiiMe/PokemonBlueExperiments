@@ -109,7 +109,7 @@ def _callbacks(config: TrainConfig):
             result = run_bench(config.test_env(), str(latest), config.bench.episodes,
                                config.bench.seed, config.bench.workers)
             s = result["summary"]["all"]
-            for key in ("win", "loss", "escape", "truncated", "reward", "party_hp"):
+            for key in ("win", "loss", "escape", "truncated", "reward", "party_hp", "items_used"):
                 self.logger.record(f"bench/{key}", s[key])
             with open(run_dir / "bench.jsonl", "a", encoding="utf-8") as f:
                 f.write(json.dumps({"timesteps": self.num_timesteps, "time": time.time(),

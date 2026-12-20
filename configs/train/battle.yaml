@@ -48,6 +48,7 @@ env:
     damage_dealt: 0.3
     damage_taken: 0.3
     step: -0.005
+    item_used: -0.15        # par objet de soin consommé (Potion : 300 ¥)
 
 bench:
   every: 100000

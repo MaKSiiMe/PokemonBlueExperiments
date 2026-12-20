@@ -28,9 +28,14 @@ from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
 from pokeblue.rl.bank import BankEntry, BattleBank
 from pokeblue.rl.features import OBS_SIZE, encode
 from pokeblue.skills.base import Goal
-from pokeblue.skills.battle import N_ACTIONS, BattlePolicy, BattleSkill
+from pokeblue.knowledge.gen1_data import ITEM_IDS
+from pokeblue.skills.battle import HEALING_ITEMS, N_ACTIONS, BattlePolicy, BattleSkill
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
+
+
+def healing_items(state: GameState) -> int:
+    return sum(state.item_count(ITEM_IDS[i]) for i in HEALING_ITEMS)
 
 
 def fast_options(options: int) -> int:
@@ -73,6 +78,7 @@ class RewardConfig:
     damage_dealt: float = 0.3      # par PV adverse entier retiré
     damage_taken: float = 0.3      # par fraction des PV de l'équipe perdue
     step: float = -0.005           # par décision : abréger les combats
+    item_used: float = -0.15       # par objet de soin consommé (une Potion coûte 300 ¥)
 
 
 @dataclass
@@ -142,6 +148,7 @@ class BattleEnv(gym.Env):
             self.actions, self.decisions, self.outcome = 0, 0, None
             self._lost = False
             self.last_battle: GameState | None = None
+            self.items_used = 0
             self.pending = 0.0
             if self._advance() and self.outcome is None:
                 return self._obs(), self._info()
@@ -241,6 +248,10 @@ class BattleEnv(gym.Env):
             reward += r.damage_dealt * (pe.hp - ce.hp) / pe.max_hp
             if pe.hp > 0 and ce.hp == 0:
                 reward += r.enemy_ko
+        used = healing_items(prev) - healing_items(cur)
+        if used > 0:
+            reward += r.item_used * used
+            self.items_used += used
         before, after = self._player_hp(prev), self._player_hp(cur)
         if len(before) == len(after):
             total = max(sum(m for _, _, m in before), 1)
@@ -269,4 +280,5 @@ class BattleEnv(gym.Env):
         if self.outcome is not None:
             info["outcome"] = self.outcome
             info["party_hp"] = self.state.party_hp / max(self.state.party_max_hp, 1)
+            info["items_used"] = self.items_used
         return info

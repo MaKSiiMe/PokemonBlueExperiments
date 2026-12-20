@@ -51,7 +51,8 @@ def play(env: BattleEnv, policy: BattlePolicy, entry: BankEntry, flee_asked: boo
         done = terminated or truncated
     return {"file": str(entry.path), "kind": entry.kind, "flee_asked": flee_asked,
             "outcome": info.get("outcome", "truncated"), "reward": total,
-            "decisions": info["decisions"], "party_hp": info.get("party_hp", 0.0)}
+            "decisions": info["decisions"], "party_hp": info.get("party_hp", 0.0),
+            "items_used": info.get("items_used", 0)}
 
 
 def _play_chunk(args) -> list[dict]:
@@ -74,6 +75,7 @@ def summarize(episodes: list[dict]) -> dict:
         out["reward"] = statistics.fmean(e["reward"] for e in items) if items else 0.0
         out["decisions"] = statistics.fmean(e["decisions"] for e in items) if items else 0.0
         out["party_hp"] = statistics.fmean(e["party_hp"] for e in items) if items else 0.0
+        out["items_used"] = sum(e.get("items_used", 0) for e in items)
         return out
 
     return {"all": rates(episodes),
@@ -109,5 +111,5 @@ def format_summary(name: str, summary: dict) -> str:
             rows.append(f"  {kind:<8} n={s['episodes']:<4} victoires {s['win']:.0%}  défaites "
                         f"{s['loss']:.0%}  fuites {s['escape']:.0%}  tronqués {s['truncated']:.0%}  "
                         f"récompense {s['reward']:+.2f}  décisions {s['decisions']:.1f}  "
-                        f"PV restants {s['party_hp']:.0%}")
+                        f"PV restants {s['party_hp']:.0%}  objets {s['items_used']}")
     return f"{name}\n" + "\n".join(rows)
