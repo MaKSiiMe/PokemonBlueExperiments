@@ -204,6 +204,9 @@ class BattleSkill(BaseSkill):
         if mode is Mode.BATTLE_ANIM or mode is Mode.DIALOG:
             if self.decision is not None:
                 self.played = True
+            # Le soin a eu lieu (message) : la liste suivante ne sera plus pour lui.
+            # Pas avant : un A pressé pendant l'affichage du texte est ignoré par le jeu.
+            self.heal_on_active = False
             return "a"
         screen = Screen(state.tilemap)
         menu = read_menu(screen)
@@ -246,6 +249,10 @@ class BattleSkill(BaseSkill):
     def _yes_no(self, state: GameState, text: str, menu: Menu) -> Button:
         no = menu.index_of("NO")
         if "NICKNAME" in text:
+            return menu.press_towards(no)
+        if "CHANGE" in text:
+            # Style Alterné : « Will <joueur> change POKéMON? » après un K.O. adverse. On
+            # garde le Pokémon actif ; OUI ouvrait une liste qu'aucune décision n'attend.
             return menu.press_towards(no)
         if "MAKE ROOM" in text or "DELETE AN OLDER MOVE" in text:
             learn = self._new_move(text)
@@ -306,15 +313,16 @@ class BattleSkill(BaseSkill):
         if self.heal_on_active or not candidates:
             target = active if active >= 0 else current
         else:
+            if not any(i != active for i in candidates):
+                return "b"               # aucun remplaçant possible : refermer la liste
             # K.O. : remplaçant imposé, demandé à la politique.
             if self._fresh_decision() not in SWITCH_ACTIONS \
                     and self._decide(state, forced_switch=True) is None:
                 return None
             target = self.decision - SWITCH_ACTIONS[0]
             if target not in candidates or target == active:
-                target = next((i for i in candidates if i != active), candidates[0])
+                target = next(i for i in candidates if i != active)
         if current == target:
-            self.heal_on_active = False
             return "a"
         return "down" if target > current else "up"
 
