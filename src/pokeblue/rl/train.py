@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 
 from pokeblue.rl.battle_env import BattleEnv, BattleEnvConfig
+from pokeblue.rl.bc import BCConfig
 from pokeblue.rl.bench import SCRIPTED, format_summary, run_bench
 
 
@@ -45,15 +46,18 @@ class TrainConfig:
     checkpoint_every: int = 100_000
     net_arch: list[int] = field(default_factory=lambda: [256, 256])
     ppo: dict = field(default_factory=dict)
+    normalize_reward: bool = False   # VecNormalize (récompense seulement) : échelles variées
     env: BattleEnvConfig = field(default_factory=BattleEnvConfig)
     bench: BenchConfig = field(default_factory=BenchConfig)
+    bc: BCConfig = field(default_factory=BCConfig)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> TrainConfig:
         raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
         env = BattleEnvConfig.from_dict(raw.pop("env", {}))
         bench = BenchConfig(**raw.pop("bench", {}))
-        return cls(**raw, env=env, bench=bench)
+        bc = BCConfig(**raw.pop("bc", {}))
+        return cls(**raw, env=env, bench=bench, bc=bc)
 
     @property
     def run_dir(self) -> Path:
@@ -176,6 +180,15 @@ def train(config: TrainConfig, resume: str | None = None) -> Path:
 
     envs = [_make_env(config.env, config.seed * 1000 + i) for i in range(config.n_envs)]
     venv = VecMonitor(lean_subproc_vec_env(envs) if config.n_envs > 1 else _single(envs[0]))
+    norm_path = run_dir / "vecnormalize.pkl"
+    if config.normalize_reward:
+        from stable_baselines3.common.vec_env import VecNormalize
+
+        if resume and norm_path.exists():
+            venv = VecNormalize.load(str(norm_path), venv)
+        else:
+            venv = VecNormalize(venv, norm_obs=False, norm_reward=True,
+                                gamma=config.ppo.get("gamma", 0.99))
     try:
         if resume:
             model = MaskablePPO.load(resume, env=venv, device=config.device,
@@ -184,6 +197,8 @@ def train(config: TrainConfig, resume: str | None = None) -> Path:
             model = MaskablePPO("MlpPolicy", venv, seed=config.seed, device=config.device,
                                 tensorboard_log=str(run_dir / "tb"), verbose=1,
                                 policy_kwargs={"net_arch": config.net_arch}, **config.ppo)
+            if config.bc.episodes:
+                _imitation(model, config)
         try:
             model.learn(config.total_timesteps, callback=_callbacks(config),
                         reset_num_timesteps=not resume, tb_log_name=config.name)
@@ -193,8 +208,21 @@ def train(config: TrainConfig, resume: str | None = None) -> Path:
             return run_dir
         model.save(run_dir / "latest.zip")
     finally:
+        if config.normalize_reward:
+            venv.save(str(norm_path))
         venv.close()
     return run_dir
+
+
+def _imitation(model, config: TrainConfig) -> None:
+    from pokeblue.rl.bc import collect_demos, pretrain
+
+    print(f"imitation de la baseline : {config.bc.episodes} combats…", flush=True)
+    obs, masks, actions = collect_demos(config.env, config.bc)
+    stats = pretrain(model, obs, masks, actions, config.bc)
+    (config.run_dir / "bc.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
+    print(f"imitation : {stats['samples']} décisions, précision {stats['accuracy']:.1%}, "
+          f"perte {stats['loss']:.3f}", flush=True)
 
 
 def _single(init):

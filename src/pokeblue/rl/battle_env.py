@@ -79,6 +79,7 @@ class RewardConfig:
     damage_taken: float = 0.3      # par fraction des PV de l'équipe perdue
     step: float = -0.005           # par décision : abréger les combats
     item_used: float = -0.15       # par objet de soin consommé (une Potion coûte 300 ¥)
+    action_cost: float = 0.0       # par action émulateur (temps de jeu ; v3 : -1/90)
 
 
 @dataclass
@@ -221,6 +222,7 @@ class BattleEnv(gym.Env):
             else:
                 self.emu.tick(TICKS_PER_ACTION)
             self.actions += 1
+            self.pending += self.config.reward.action_cost
         return False
 
     def _outcome(self) -> str:
