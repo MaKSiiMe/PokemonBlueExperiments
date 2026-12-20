@@ -10,6 +10,12 @@
 - K.O. : envoi du premier Pokémon valide ; « Use next POKéMON? » → OUI.
 - Nouvelle attaque : apprise seulement si elle fait mieux que la plus faible connue,
   qui est alors oubliée ; sinon abandonnée.
+
+Décisions et exécution sont séparées : à chaque point de décision (menu principal du
+combat, ou liste de l'équipe après un K.O.), le skill demande à une `BattlePolicy` une
+action de haut niveau parmi `N_ACTIONS` (attaque, changement, soin, fuite), avec le
+masque des actions légales, puis la traduit en boutons. `ScriptedBattlePolicy`
+reproduit les règles ci-dessus ; une politique apprise (pokeblue.rl) garde ce contrat.
 """
 
 from __future__ import annotations
@@ -57,34 +63,164 @@ def best_move_index(user: BattleMon, target: BattleMon, disabled_slot: int = -1)
     return max(range(len(scores)), key=lambda i: scores[i])
 
 
+# ── Actions de haut niveau ────────────────────────────────────────────────────
+
+MOVE_ACTIONS = range(0, 4)            # attaque n° 0-3 du Pokémon actif
+SWITCH_ACTIONS = range(4, 10)         # envoyer le Pokémon n° 0-5 de l'équipe
+HEAL_ACTION = 10                      # meilleur objet de soin sur le Pokémon actif
+RUN_ACTION = 11                       # fuir (combat sauvage)
+N_ACTIONS = 12
+ACTION_NAMES = (*(f"move{i}" for i in MOVE_ACTIONS), *(f"switch{i}" for i in range(6)),
+                "heal", "run")
+STALE_DECISION_STEPS = 120            # décision jamais exécutée : on redemande
+
+
+def healing_item(state: GameState) -> int | None:
+    return next((ITEM_IDS[i] for i in HEALING_ITEMS if state.item_count(ITEM_IDS[i])), None)
+
+
+def has_pp(state: GameState) -> bool:
+    """Le Pokémon actif a une attaque utilisable (sinon FIGHT lance Lutte)."""
+    battle = state.battle
+    return battle is not None and any(
+        bool(m) and pp > 0 and i != battle.player_disabled_slot
+        for i, (m, pp) in enumerate(zip(battle.player.moves, battle.player.pp, strict=True)))
+
+
+def action_mask(state: GameState, forced_switch: bool = False) -> list[bool]:
+    """Actions légales au point de décision courant.
+
+    `forced_switch` : le Pokémon actif est K.O., seul un changement est possible.
+    Sans PP, l'attaque n° 0 reste permise : le jeu lance alors Lutte."""
+    mask = [False] * N_ACTIONS
+    battle = state.battle
+    if battle is None:
+        return mask
+    active = battle.player_party_index
+    for i, mon in enumerate(state.party[:6]):
+        if i != active and mon.hp > 0:
+            mask[SWITCH_ACTIONS[i]] = True
+    if forced_switch:
+        if not any(mask):            # aucun remplaçant : le jeu ne demandera rien
+            mask[SWITCH_ACTIONS[0]] = True
+        return mask
+    player = battle.player
+    usable = [bool(m) and pp > 0 and i != battle.player_disabled_slot
+              for i, (m, pp) in enumerate(zip(player.moves, player.pp, strict=True))]
+    if any(usable):
+        for i in MOVE_ACTIONS:
+            mask[i] = usable[i]
+    else:
+        mask[0] = True
+    if player.max_hp and player.hp < player.max_hp and healing_item(state) is not None:
+        mask[HEAL_ACTION] = True
+    if battle.is_wild:
+        mask[RUN_ACTION] = True
+    return mask
+
+
+class BattlePolicy:
+    """Choisit une action de haut niveau ; `None` : pas encore de réponse (le skill
+    attend, sans presser de bouton). `goal` porte les seuils de la stratégie."""
+
+    def decide(self, state: GameState, mask: list[bool], goal: Goal | None,
+               forced_switch: bool) -> int | None:
+        raise NotImplementedError
+
+
+class ScriptedBattlePolicy(BattlePolicy):
+    """Règles de la baseline (voir le docstring du module)."""
+
+    def decide(self, state: GameState, mask: list[bool], goal: Goal | None,
+               forced_switch: bool) -> int | None:
+        battle = state.battle
+        if forced_switch:
+            return next(a for a in SWITCH_ACTIONS if mask[a])
+        if mask[HEAL_ACTION] and self._wants_heal(state, goal):
+            return HEAL_ACTION
+        if mask[RUN_ACTION] and self._wants_flee(state, goal):
+            return RUN_ACTION
+        best = best_move_index(battle.player, battle.enemy, battle.player_disabled_slot)
+        return best if mask[best] else next(a for a in MOVE_ACTIONS if mask[a])
+
+    @staticmethod
+    def _wants_flee(state: GameState, goal: Goal | None) -> bool:
+        if goal is None:
+            return False
+        mon = state.battle.player
+        low = mon.max_hp and mon.hp / mon.max_hp < goal.get("flee_below", 0.0)
+        return bool(goal.get("flee_wild") or low)
+
+    @staticmethod
+    def _wants_heal(state: GameState, goal: Goal | None) -> bool:
+        threshold = goal.get("heal_below", 0.3) if goal else 0.3
+        mon = state.battle.player
+        return bool(mon.max_hp) and mon.hp / mon.max_hp < threshold
+
+
 class BattleSkill(BaseSkill):
     name = "battle"
     budget_steps = 3000
+
+    def __init__(self, policy: BattlePolicy | None = None) -> None:
+        super().__init__()
+        self.policy = policy or ScriptedBattlePolicy()
 
     def start(self, goal: Goal, state: GameState) -> None:
         super().start(goal, state)
         self.pending_heal = False        # menu principal → sac pour se soigner
         self.heal_on_active = False      # objet choisi : la cible est le Pokémon actif
+        self.decision: int | None = None # action de haut niveau en cours d'exécution
+        self.played = False              # animation de combat vue depuis la décision
+        self.decided_at = 0
+        self.decisions = 0               # points de décision rencontrés
 
     # ── Décision ──────────────────────────────────────────────────────────────
+
+    def _decide(self, state: GameState, forced_switch: bool = False,
+                moves_only: bool = False) -> int | None:
+        mask = action_mask(state, forced_switch)
+        if moves_only:                   # menu des attaques ouvert par le jeu lui-même
+            mask = [ok and a in MOVE_ACTIONS for a, ok in enumerate(mask)]
+            mask[0] = mask[0] or not any(mask)
+        action = self.policy.decide(state, mask, self.goal, forced_switch)
+        if action is not None:
+            self.decision, self.played, self.decided_at = action, False, self.steps
+            self.decisions += 1
+        return action
+
+    def _fresh_decision(self) -> int | None:
+        """Décision encore à exécuter : une animation de combat depuis qu'elle a été
+        prise signifie que le tour est passé (attaque, Lutte, sommeil, fuite ratée,
+        soin, changement), elle est alors périmée."""
+        if self.played or self.steps - self.decided_at > STALE_DECISION_STEPS:
+            self.decision = None
+        return self.decision
 
     def _act(self, state: GameState) -> Button | None:
         mode = detect_mode(state)
         if mode is Mode.TRANSITION:
             return None
         if mode is Mode.BATTLE_ANIM or mode is Mode.DIALOG:
+            if self.decision is not None:
+                self.played = True
             return "a"
         screen = Screen(state.tilemap)
         menu = read_menu(screen)
         if menu is None:
             return "a"
         if mode is Mode.BATTLE_MOVE_MENU and state.battle:
-            battle = state.battle
-            return menu.press_towards(best_move_index(battle.player, battle.enemy,
-                                                      battle.player_disabled_slot))
+            return self._move_menu(state, menu)
         return self._menu(state, screen, menu)
 
-    def _menu(self, state: GameState, screen: Screen, menu: Menu) -> Button:
+    def _move_menu(self, state: GameState, menu: Menu) -> Button | None:
+        if self._fresh_decision() is None and self._decide(state, moves_only=True) is None:
+            return None
+        if self.decision not in MOVE_ACTIONS:
+            return "b"                   # autre décision : retour au menu principal
+        return menu.press_towards(self.decision)
+
+    def _menu(self, state: GameState, screen: Screen, menu: Menu) -> Button | None:
         text = screen_text(screen).upper()
         if menu.index_of("YES") >= 0 and menu.index_of("NO") >= 0:
             return self._yes_no(state, text, menu)
@@ -99,7 +235,7 @@ class BattleSkill(BaseSkill):
         if menu.cursor_x == 0 and state.party:       # liste de l'équipe
             return self._choose_party_member(state, menu)
         if self.pending_heal:                         # sac ouvert pour se soigner
-            item = next((ITEM_IDS[i] for i in HEALING_ITEMS if state.item_count(ITEM_IDS[i])), None)
+            item = healing_item(state)
             if item is not None:
                 button = bag_button(menu, state, item)    # la liste défile par 4
                 if button == "a":
@@ -140,42 +276,43 @@ class BattleSkill(BaseSkill):
             return "down" if ty > cy else "up"
         return "right" if tx > cx else "left"
 
-    def _main_menu(self, state: GameState, screen: Screen) -> Button:
+    def _main_menu(self, state: GameState, screen: Screen) -> Button | None:
         positions = self._word_positions(screen, ("FIGHT", "ITEM", "RUN"))
         if len(positions) < 3 or not screen.cursor_positions():
             return "a"
         positions["PKMN"] = (positions["RUN"][0], positions["FIGHT"][1])
-        target = "FIGHT"
-        battle = state.battle
-        if battle and self._wants_heal(state):
+        if state.battle is None:
+            return "a"
+        if self._fresh_decision() is not None and not action_mask(state)[self.decision]:
+            self.decision = None         # devenue illégale (dresseur, plus de PP…)
+        if self.decision is None and self._decide(state) is None:
+            return None                  # politique externe : on attend sa réponse
+        decision = self.decision
+        if decision == HEAL_ACTION:
             target = "ITEM"
             self.pending_heal = True
-        elif battle and battle.is_wild and self._wants_flee(state):
+        elif decision == RUN_ACTION:
             target = "RUN"
+        elif decision in SWITCH_ACTIONS:
+            target = "PKMN"
+        else:
+            target = "FIGHT"
         return self._grid_move(screen, positions[target])
 
-    def _wants_flee(self, state: GameState) -> bool:
-        if self.goal is None:
-            return False
-        mon = state.battle.player
-        low = mon.max_hp and mon.hp / mon.max_hp < self.goal.get("flee_below", 0.0)
-        return bool(self.goal.get("flee_wild") or low)
-
-    def _wants_heal(self, state: GameState) -> bool:
-        threshold = self.goal.get("heal_below", 0.3) if self.goal else 0.3
-        mon = state.battle.player
-        if not mon.max_hp or mon.hp / mon.max_hp >= threshold:
-            return False
-        return any(state.item_count(ITEM_IDS[i]) for i in HEALING_ITEMS)
-
-    def _choose_party_member(self, state: GameState, menu: Menu) -> Button:
+    def _choose_party_member(self, state: GameState, menu: Menu) -> Button | None:
         current = menu.cursor_y // 2
         active = state.battle.player_party_index if state.battle else -1
         candidates = [i for i, mon in enumerate(state.party) if mon.hp > 0]
         if self.heal_on_active or not candidates:
             target = active if active >= 0 else current
         else:
-            target = next((i for i in candidates if i != active), candidates[0])
+            # K.O. : remplaçant imposé, demandé à la politique.
+            if self._fresh_decision() not in SWITCH_ACTIONS \
+                    and self._decide(state, forced_switch=True) is None:
+                return None
+            target = self.decision - SWITCH_ACTIONS[0]
+            if target not in candidates or target == active:
+                target = next((i for i in candidates if i != active), candidates[0])
         if current == target:
             self.heal_on_active = False
             return "a"
