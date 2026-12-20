@@ -1,5 +1,11 @@
 # Pokémon Blue AI — Autonomous RL Agent
 
+> **Current state (December 2026).** This README describes the first version (pixel PPO, goal: Brock).
+> The project has since moved to a RAM-based, modular agent: a fully scripted baseline that earns
+> 4 badges from a new game ([docs/baseline.md](docs/baseline.md)), and learned skills that replace
+> scripted ones behind the same contract, starting with battles: real-emulator `BattleEnv`,
+> MaskablePPO training, and a benchmark against the scripted policy ([docs/training.md](docs/training.md)).
+
 An autonomous AI agent that learns to play Pokémon Blue (Game Boy, 1996) and earn the first gym badge (Brock, Pewter City), using Reinforcement Learning with a hybrid observation space: raw screen pixels + a visit map + structured RAM values.
 
 ---
