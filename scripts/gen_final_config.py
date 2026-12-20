@@ -15,7 +15,6 @@ import copy
 from pathlib import Path
 
 import yaml
-
 from gen_compare_configs import TEST_SEEDS, TRAIN_SEEDS, VARIANTS
 
 FORGED_TRAIN = list(range(100, 140)) + list(range(150, 190))

@@ -28,7 +28,13 @@ VARIANTS = {
     "v3": {"normalize_reward": True, "reward": V3},
     "v3-bc": {"normalize_reward": True, "reward": V3,
               "bc": {"episodes": 3000, "epochs": 20, "workers": 6}},
+    # Retenue pour le run final (20/12) : la comparaison ne départage pas les poids en
+    # début de partie ; v3 n'utilise plus aucun objet (coût calibré sur l'argent du début
+    # de partie), nuisible à la Ligue ; l'imitation (98 %) part du niveau de la baseline.
+    "v2-norm-bc": {"normalize_reward": True,
+                   "bc": {"episodes": 3000, "epochs": 20, "workers": 6}},
 }
+COMPARED = ("v2", "v2-norm", "v3", "v3-bc")
 
 
 def main() -> None:
@@ -39,7 +45,8 @@ def main() -> None:
     base["bench"] = {"every": 75_000, "episodes": 300, "seeds": TEST_SEEDS, "workers": 4, "seed": 0}
     out = Path("configs/train/compare")
     out.mkdir(parents=True, exist_ok=True)
-    for name, variant in VARIANTS.items():
+    for name in COMPARED:
+        variant = VARIANTS[name]
         for seed in (0, 1):
             cfg = copy.deepcopy(base)
             cfg.update(name=f"cmp-{name}-s{seed}", seed=seed,

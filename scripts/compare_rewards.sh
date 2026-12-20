@@ -15,7 +15,7 @@ for cfg in configs/train/compare/*.yaml; do
     echo "=== entraînement $name ($(date +%H:%M))"
     # Référence scriptée commune aux runs de mêmes poids (v2 et v2-norm, v3 et v3-bc).
     group=${name%%-*}; ref=$(ls runs/compare/cmp-"$group"*/baseline_bench.json 2>/dev/null | head -1 || true)
-    if [[ -n "$ref" ]]; then mkdir -p "runs/compare/cmp-$name" && cp -n "$ref" "runs/compare/cmp-$name/"; fi
+    if [[ -n "$ref" ]]; then mkdir -p "runs/compare/cmp-$name" && cp --update=none "$ref" "runs/compare/cmp-$name/"; fi
     "${PY[@]}" train battle --config "$cfg" > "runs/compare/$name.log" 2>&1
     grep -E "^\[banc|^  all|^  trainer|imitation :" "runs/compare/$name.log" || true
 done

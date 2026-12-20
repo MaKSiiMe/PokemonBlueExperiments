@@ -1,6 +1,6 @@
 # Run final du combat (tout le jeu). Fichier généré par scripts/gen_final_config.py
-# (récompense : v2-norm). Après le run : pokeblue league-bench sur best.zip.
-name: battle-final-v2-norm
+# (récompense : v2-norm-bc). Après le run : pokeblue league-bench sur best.zip.
+name: battle-final-v2-norm-bc
 out: runs/battle
 total_timesteps: 2000000
 n_envs: 20
@@ -208,3 +208,7 @@ bench:
     - 199
     episodes: 100
 normalize_reward: true
+bc:
+  episodes: 3000
+  epochs: 20
+  workers: 6

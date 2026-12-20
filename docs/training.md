@@ -169,6 +169,28 @@ Enseignements :
 - À vérifier : le compteur de blackouts du runner dépasse celui des K.O. (15 contre 7
   pour la baseline). Il compte probablement plusieurs fois le même blackout.
 
+## Comparaison des récompenses (20/12)
+
+`scripts/compare_rewards.sh` : 4 variantes × 2 graines × 75 000 décisions sur la
+banque élargie (3 starters, 7 864 combats). Juges : un banc de 300 combats de test et
+8 parties complètes jusqu'à Ondine (graines 60-67).
+
+| modèle | dresseurs gagnés | objets | Pierre : médiane | Ondine : médiane | K.O. |
+|---|---|---|---|---|---|
+| baseline | 87 % | 32 | 9 810 | 18 225 | 27 |
+| v2 (2 graines) | 87 / 86 % | 16 / 12 | 8 775 / 8 660 | 18 155 / 18 100 | 36 / 40 |
+| v2-norm | 85 / 84 % | 14 / 12 | 8 445 / 8 815 | 18 665 / 17 850 | 38 / 33 |
+| v3 (une seule monnaie) | 84 / 84 % | 0 / 0 | 8 640 / 8 420 | 18 210 / 17 585 | 42 / 38 |
+| v3 + imitation (98 % de précision) | 84 / 85 % | 0 / 3 | 8 940 / 8 850 | 20 540 / 18 730 | 39 / 26 |
+
+- Aucune variante ne bat nettement la baseline : le début de partie est saturé, et les
+  écarts entre variantes valent ceux entre deux graines d'une même variante.
+- Tous les modèles appris arrivent à Pierre environ 10 % plus vite, mais avec plus de K.O.
+- v3 ne soigne jamais : le prix d'une Potion est calibré sur l'argent du début de
+  partie, ce qui serait nuisible à la Ligue.
+- **Retenue pour le run final : v2-norm + imitation** (`v2-norm-bc`). C'est sur les
+  bancs de Ligue qu'il faudra trancher.
+
 ## Fin de jeu : forge, Ligue enchaînée, run final (20/12)
 
 La baseline s'arrête au 4ᵉ badge, donc ni la banque ni l'agent ne voyaient la fin du
