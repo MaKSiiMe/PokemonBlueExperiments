@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pokeblue.knowledge.gen1_data import MAPS
 from pokeblue.orchestrator.strategy import Strategy
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
-from pokeblue.skills.battle import BattleSkill
+from pokeblue.skills.battle import BattlePolicy, BattleSkill
 from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
 from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill, UseItemSkill
@@ -82,6 +82,7 @@ class Orchestrator:
     strategy: Strategy = field(default_factory=Strategy)
     on_failure: Callable[[SkillEvent], None] | None = None
     seed: int = 0
+    battle_policy: BattlePolicy | None = None    # None : ScriptedBattlePolicy
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
@@ -93,7 +94,7 @@ class Orchestrator:
         }
         self.field_move = FieldMoveSkill()
         self.sub: BaseSkill | None = None     # capacité de terrain demandée par la navigation
-        self.battle = BattleSkill()
+        self.battle = BattleSkill(self.battle_policy)
         self.in_battle = False
         self.active: BaseSkill | None = None
         self.active_goal: Goal | None = None

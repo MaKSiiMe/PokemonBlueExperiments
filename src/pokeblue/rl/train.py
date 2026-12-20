@@ -1,0 +1,171 @@
+"""Entraînement MaskablePPO d'un skill (combat pour l'instant).
+
+Tout ce qu'un run produit va dans `<out>/<nom>/` (hors de /tmp, que WSL vide au
+redémarrage) :
+    config.yaml           configuration effective
+    tb/                   TensorBoard (récompense, issues des combats, banc)
+    checkpoints/          un modèle toutes les `checkpoint_every` décisions
+    latest.zip, best.zip  dernier modèle et meilleur au banc de test
+    bench.jsonl           historique du banc (appris) ; baseline_bench.json (scripté)
+    interrupted.zip       modèle sauvé sur Ctrl-C
+
+Reprise : `pokeblue train battle --resume <out>/<nom>/latest.zip` (compteur conservé).
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+
+import yaml
+
+from pokeblue.rl.battle_env import BattleEnv, BattleEnvConfig
+from pokeblue.rl.bench import SCRIPTED, format_summary, run_bench
+
+
+@dataclass
+class BenchConfig:
+    every: int = 100_000            # décisions entre deux bancs
+    episodes: int = 200
+    seeds: list[int] = field(default_factory=lambda: [10, 11])
+    workers: int = 2
+    seed: int = 0
+
+
+@dataclass
+class TrainConfig:
+    name: str = "battle"
+    out: str = "runs/battle"
+    total_timesteps: int = 2_000_000
+    n_envs: int = 8
+    seed: int = 0
+    device: str = "cpu"
+    checkpoint_every: int = 100_000
+    net_arch: list[int] = field(default_factory=lambda: [256, 256])
+    ppo: dict = field(default_factory=dict)
+    env: BattleEnvConfig = field(default_factory=BattleEnvConfig)
+    bench: BenchConfig = field(default_factory=BenchConfig)
+
+    @classmethod
+    def from_yaml(cls, path: str | Path) -> TrainConfig:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        env = BattleEnvConfig.from_dict(raw.pop("env", {}))
+        bench = BenchConfig(**raw.pop("bench", {}))
+        return cls(**raw, env=env, bench=bench)
+
+    @property
+    def run_dir(self) -> Path:
+        return Path(self.out) / self.name
+
+    def test_env(self) -> BattleEnvConfig:
+        return replace(self.env, seeds=self.bench.seeds)
+
+
+def _make_env(config: BattleEnvConfig, seed: int):
+    def init():
+        return BattleEnv(config, seed=seed)
+    return init
+
+
+def _callbacks(config: TrainConfig):
+    from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
+
+    run_dir = config.run_dir
+
+    class OutcomeCallback(BaseCallback):
+        """Issues des combats terminés (victoire, défaite, fuite) dans TensorBoard."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.outcomes: list[str] = []
+
+        def _on_step(self) -> bool:
+            for info, done in zip(self.locals["infos"], self.locals["dones"], strict=True):
+                if done:
+                    self.outcomes.append(info.get("outcome", "truncated"))
+            if len(self.outcomes) >= 100:
+                for o in ("win", "loss", "escape", "truncated"):
+                    self.logger.record(f"battle/{o}", self.outcomes.count(o) / len(self.outcomes))
+                self.outcomes.clear()
+            return True
+
+    class BenchCallback(BaseCallback):
+        """Banc sur les parties de test toutes les `bench.every` décisions ; garde le
+        meilleur modèle (récompense moyenne)."""
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.next_at = config.bench.every
+            self.best = float("-inf")
+
+        def _on_step(self) -> bool:
+            if self.num_timesteps < self.next_at:
+                return True
+            self.next_at += config.bench.every
+            latest = run_dir / "latest.zip"
+            self.model.save(latest)
+            result = run_bench(config.test_env(), str(latest), config.bench.episodes,
+                               config.bench.seed, config.bench.workers)
+            s = result["summary"]["all"]
+            for key in ("win", "loss", "escape", "truncated", "reward", "party_hp"):
+                self.logger.record(f"bench/{key}", s[key])
+            with open(run_dir / "bench.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps({"timesteps": self.num_timesteps, "time": time.time(),
+                                    "summary": result["summary"]}) + "\n")
+            print(format_summary(f"[banc {self.num_timesteps}]", result["summary"]), flush=True)
+            if s["reward"] > self.best:
+                self.best = s["reward"]
+                self.model.save(run_dir / "best.zip")
+            return True
+
+    every = max(config.checkpoint_every // config.n_envs, 1)
+    return [CheckpointCallback(every, str(run_dir / "checkpoints"), name_prefix=config.name),
+            OutcomeCallback(), BenchCallback()]
+
+
+def train(config: TrainConfig, resume: str | None = None) -> Path:
+    from sb3_contrib import MaskablePPO
+    from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
+
+    run_dir = config.run_dir
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(asdict(config), sort_keys=False,
+                                                         allow_unicode=True), encoding="utf-8")
+
+    baseline = run_dir / "baseline_bench.json"
+    if not baseline.exists():
+        print("banc de la baseline scriptée (référence)…", flush=True)
+        ref = run_bench(config.test_env(), SCRIPTED, config.bench.episodes, config.bench.seed,
+                        config.bench.workers)
+        baseline.write_text(json.dumps(ref["summary"], indent=2), encoding="utf-8")
+        print(format_summary("[baseline scriptée]", ref["summary"]), flush=True)
+
+    envs = [_make_env(config.env, config.seed * 1000 + i) for i in range(config.n_envs)]
+    venv = VecMonitor(SubprocVecEnv(envs) if config.n_envs > 1 else _single(envs[0]))
+    try:
+        if resume:
+            model = MaskablePPO.load(resume, env=venv, device=config.device,
+                                     tensorboard_log=str(run_dir / "tb"))
+        else:
+            model = MaskablePPO("MlpPolicy", venv, seed=config.seed, device=config.device,
+                                tensorboard_log=str(run_dir / "tb"), verbose=1,
+                                policy_kwargs={"net_arch": config.net_arch}, **config.ppo)
+        try:
+            model.learn(config.total_timesteps, callback=_callbacks(config),
+                        reset_num_timesteps=not resume, tb_log_name=config.name)
+        except KeyboardInterrupt:
+            model.save(run_dir / "interrupted.zip")
+            print(f"interrompu : {run_dir / 'interrupted.zip'}")
+            return run_dir
+        model.save(run_dir / "latest.zip")
+    finally:
+        venv.close()
+    return run_dir
+
+
+def _single(init):
+    from stable_baselines3.common.vec_env import DummyVecEnv
+
+    return DummyVecEnv([init])

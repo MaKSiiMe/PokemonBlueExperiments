@@ -38,3 +38,6 @@ stage*.md
 
 # --- PACKAGING ---
 *.egg-info/
+
+# --- BANQUES DE DÉPARTS ET ENTRAÎNEMENTS (pokeblue.rl) ---
+data/battles/

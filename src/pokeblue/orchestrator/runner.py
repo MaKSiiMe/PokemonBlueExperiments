@@ -5,10 +5,17 @@ générateur aléatoire du jeu avance à chaque frame : rencontres et dégâts c
 d'un run à l'autre), puis enchaîne les actions jusqu'au Champion, au budget
 d'actions ou à un blocage. Chaque échec de skill laisse un savestate dans
 `<log_dir>/failures/`.
+
+Options pour l'apprentissage (pokeblue.rl) :
+- `battle_bank_dir` : chaque début de combat est sauvegardé (savestate gzip + une
+  ligne de `index.jsonl`), ce qui alimente la banque de départs de BattleEnv ;
+- `battle_policy` : chemin d'un modèle de combat appris, joué à la place de
+  ScriptedBattlePolicy.
 """
 
 from __future__ import annotations
 
+import gzip
 import json
 import random
 import time
@@ -16,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
-from pokeblue.knowledge.gen1_data import MAPS
+from pokeblue.knowledge.gen1_data import MAPS, SPECIES
 from pokeblue.knowledge.navigation import Progress
 from pokeblue.knowledge.progression import completed, next_milestone
 from pokeblue.orchestrator.core import Orchestrator, SkillEvent
@@ -41,6 +48,8 @@ class RunConfig:
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
     progress_every: int = 0              # affiche l'avancement toutes les N actions (0 : jamais)
     stall_steps: int = 20_000            # arrêt si aucun jalon nouveau pendant N actions
+    battle_bank_dir: str | None = None   # sauvegarde chaque début de combat (pokeblue.rl)
+    battle_policy: str | None = None     # modèle de combat appris (sinon baseline scriptée)
 
 
 @dataclass
@@ -88,6 +97,23 @@ class MetricsTracker:
         self.prev = state
 
 
+def battle_record(state: GameState, seed: int, step: int, path: str) -> dict:
+    """Métadonnées d'un départ de combat (index de la banque)."""
+    battle = state.battle
+    m = next_milestone(state)
+    return {
+        "file": path, "seed": seed, "step": step,
+        "map": MAPS[state.map_id].name,
+        "kind": "wild" if battle.is_wild else "trainer" if battle.is_trainer else str(battle.kind),
+        "battle_type": battle.battle_type,
+        "enemy_party_count": battle.enemy_party_count,
+        "party": [[SPECIES[mon.species].name if mon.species in SPECIES else mon.species, mon.level]
+                  for mon in state.party],
+        "badges": state.n_badges,
+        "milestone": m.id if m else None,
+    }
+
+
 def run_episode(config: RunConfig) -> RunResult:
     rng = random.Random(config.seed)
     wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
@@ -108,12 +134,27 @@ def run_episode(config: RunConfig) -> RunResult:
                 info["savestate"] = str(path)
             result.failures.append(info)
 
-        orch = Orchestrator(Strategy(config.strategy), on_failure=on_failure, seed=config.seed)
+        policy = None
+        if config.battle_policy:
+            from pokeblue.rl.policy import load_battle_policy  # torch : import paresseux
+            policy = load_battle_policy(config.battle_policy)
+        bank = Path(config.battle_bank_dir) if config.battle_bank_dir else None
+        if bank:
+            bank.mkdir(parents=True, exist_ok=True)
+        orch = Orchestrator(Strategy(config.strategy), on_failure=on_failure, seed=config.seed,
+                            battle_policy=policy)
         state = GameState.from_memory(emu.snapshot())
         step = 0
+        in_battle = False
         for step in range(config.max_steps):
             state = GameState.from_memory(emu.snapshot())
             tracker.update(state, step)
+            if bank and state.battle is not None and not in_battle and state.party:
+                name = f"{step:06d}.state.gz"
+                (bank / name).write_bytes(gzip.compress(emu.save_state(), compresslevel=6))
+                with open(bank / "index.jsonl", "a", encoding="utf-8") as f:
+                    f.write(json.dumps(battle_record(state, config.seed, step, name)) + "\n")
+            in_battle = state.battle is not None
             button = orch.step(state)
             if orch.finished:
                 result.stop_reason = "champion"
