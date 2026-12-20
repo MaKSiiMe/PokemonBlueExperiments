@@ -7,6 +7,7 @@
     pokeblue eval          N parties, rapport (jalons, actions par badge, échecs par skill)
     pokeblue collect-battles  banque de départs de combats (parties de la baseline)
     pokeblue train         entraîne un skill (MaskablePPO), checkpoints et TensorBoard
+    pokeblue forge-battles banque de combats de fin de jeu (arènes 5-8, Conseil 4, Champion)
     pokeblue battle-bench  compare politiques de combat scriptée et apprise
 """
 
@@ -20,6 +21,7 @@ from pokeblue.tools import (
     build_knowledge,
     collect_battles,
     evaluate,
+    forge_battles,
     make_states,
     overlay,
     play,
@@ -34,6 +36,7 @@ COMMANDS = {
     "eval": (evaluate, "évalue l'orchestrateur sur N parties"),
     "collect-battles": (collect_battles, "banque de départs de combats pour l'apprentissage"),
     "train": (train, "entraîne un skill appris (MaskablePPO)"),
+    "forge-battles": (forge_battles, "banque de combats de fin de jeu (arènes 5-8, Ligue)"),
     "battle-bench": (battle_bench, "compare des politiques de combat sur des départs de test"),
 }
 

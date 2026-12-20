@@ -1,0 +1,121 @@
+"""`pokeblue forge-battles` : banque de combats de fin de jeu (arènes 5-8, Conseil 4,
+Champion), absente des parties de la baseline qui s'arrêtent au 4ᵉ badge.
+
+Chaque départ : une sauvegarde de l'overworld (prise dans les `events/` d'une banque
+existante), une équipe tirée d'un ensemble plausible au niveau du dresseur (± écart),
+puis le combat forgé (pokeblue.rl.forge) ; la sauvegarde est prise au début du combat
+et rangée comme un départ ordinaire (`seed_XXX/index.jsonl`), donc BattleEnv et
+battle-bench l'utilisent sans changement. Graine = numéro de lot : entraînement et
+test se séparent par graine, comme pour la banque de la baseline.
+
+    pokeblue forge-battles --seeds 0-39 --out data/battles/forged
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import random
+from pathlib import Path
+
+from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
+from pokeblue.knowledge.gen1_data import SPECIES, TRAINER_PARTIES
+from pokeblue.rl.forge import ForgedMon, forge_battle
+from pokeblue.state.game_state import GameState
+from pokeblue.state.mode_detector import Mode, detect_mode
+
+# Dresseurs qui comptent pour la fin du jeu : (classe, n° d'équipe, badges avant le combat)
+BOSSES = [("KOGA", 1, 4), ("SABRINA", 1, 5), ("BLAINE", 1, 6), ("GIOVANNI", 3, 7),
+          ("LORELEI", 1, 8), ("BRUNO", 1, 8), ("AGATHA", 1, 8), ("LANCE", 1, 8),
+          ("RIVAL3", 1, 8), ("RIVAL3", 2, 8), ("RIVAL3", 3, 8)]
+# Équipes plausibles : lignée du starter, Lokhlass (Sylphe SARL), Pokémon faciles à
+# obtenir en chemin. La première espèce mène l'équipe.
+LEADS = ["VENUSAUR", "CHARIZARD", "BLASTOISE"]
+EXTRAS = ["LAPRAS", "SNORLAX", "PIDGEOT", "RAICHU", "JOLTEON", "VAPOREON", "FLAREON",
+          "DUGTRIO", "ARCANINE", "GYARADOS", "KADABRA", "NIDOKING", "NIDOQUEEN"]
+
+
+def parse_seeds(text: str) -> list[int]:
+    out: list[int] = []
+    for part in text.split(","):
+        a, _, b = part.partition("-")
+        out += list(range(int(a), int(b or a) + 1))
+    return out
+
+
+def random_team(rng: random.Random, boss_level: int) -> list[ForgedMon]:
+    size = rng.choice((1, 2, 2, 3, 3, 4))
+    species = [rng.choice(LEADS)] + rng.sample(EXTRAS, size - 1)
+    team = []
+    for i, name in enumerate(species):
+        level = max(5, min(100, boss_level + rng.randint(-6, 4) - (3 if i else 0)))
+        team.append(ForgedMon(name, level, stat_exp=rng.randint(0, 25_000)))
+    return team
+
+
+def overworld_states(bank: Path, limit: int = 40) -> list[bytes]:
+    states = []
+    for index in sorted(bank.glob("seed_*/events/index.jsonl")):
+        lines = index.read_text(encoding="utf-8").splitlines()
+        for line in lines[-3:]:
+            states.append(gzip.decompress((index.parent / json.loads(line)["file"]).read_bytes()))
+        if len(states) >= limit:
+            break
+    if not states:
+        raise SystemExit(f"aucune sauvegarde d'événement dans {bank} : lancer collect-battles")
+    return states
+
+
+def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out: Path) -> int:
+    rng = random.Random(seed)
+    folder = out / f"seed_{seed:03d}"
+    folder.mkdir(parents=True, exist_ok=True)
+    count = 0
+    for trainer, party, badges in BOSSES:
+        boss_level = max(lv for _, lv in TRAINER_PARTIES[trainer][party - 1])
+        for k in range(per_boss):
+            emu.load_state(rng.choice(starts))
+            for _ in range(60):
+                emu.tick(TICKS_PER_ACTION)
+                s = GameState.from_memory(emu.snapshot())
+                if detect_mode(s) is Mode.OVERWORLD and not s.scripted and s.battle is None:
+                    break
+            team = random_team(rng, boss_level)
+            forge_battle(emu, team, trainer, party, seed=rng.randrange(1 << 30))
+            for _ in range(200):
+                emu.tick(TICKS_PER_ACTION)
+                s = GameState.from_memory(emu.snapshot())
+                if s.battle is not None:
+                    break
+            if s.battle is None:
+                continue
+            name = f"{trainer.lower()}{party}_{k:02d}.state.gz"
+            (folder / name).write_bytes(gzip.compress(emu.save_state(), compresslevel=6))
+            record = {"file": name, "seed": seed, "step": count, "map": trainer, "kind": "trainer",
+                      "battle_type": 0, "enemy_party_count": len(TRAINER_PARTIES[trainer][party - 1]),
+                      "party": [[SPECIES[m.species].name, m.level] for m in s.party],
+                      "badges": badges, "milestone": f"forged:{trainer}:{party}"}
+            with open(folder / "index.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(record) + "\n")
+            count += 1
+    return count
+
+
+def add_arguments(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--seeds", default="0-39", help="lots, ex. 0-31,40-47")
+    p.add_argument("--per-boss", type=int, default=2, help="combats par dresseur et par lot")
+    p.add_argument("--source", type=Path, default=Path("data/battles/baseline"),
+                   help="banque dont on prend les sauvegardes d'overworld (events/)")
+    p.add_argument("--rom", default="ROMs/PokemonBlue.gb")
+    p.add_argument("--out", type=Path, default=Path("data/battles/forged"))
+
+
+def run(args: argparse.Namespace) -> int:
+    starts = overworld_states(args.source)
+    total = 0
+    with Emulator(args.rom) as emu:
+        for seed in parse_seeds(args.seeds):
+            total += forge_seed(emu, seed, starts, args.per_boss, args.out)
+    print(f"{total} combats forgés → {args.out} ({len(BOSSES)} dresseurs, {args.per_boss} par lot)")
+    return 0

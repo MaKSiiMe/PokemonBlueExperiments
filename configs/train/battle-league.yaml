@@ -1,0 +1,58 @@
+# Fin de jeu (banque forgée : arènes 5-8, Conseil 4, Champion), pokeblue forge-battles.
+#
+# Une « timestep » est une décision de combat (attaque, changement, soin, fuite), pas un
+# bouton : le BattleSkill exécute la décision dans les menus. Banque de départs :
+# `pokeblue collect-battles --runs 12 --out data/battles/baseline` (graines 0 à 11).
+# Graines 0-9 pour l'entraînement, 10-11 pour le banc de test (jamais vues).
+#
+# Machine cible : Legion (12 threads, ~7 Go de RAM sous WSL, RTX 3060 6 Go). Le réseau
+# est un petit MLP : le CPU suffit. 20 instances PyBoy (~110 Mo chacune, worker sans
+# torch) : ~115 décisions/s, soit ~5 h pour 2 M décisions (mesuré le 20/12).
+
+name: league
+out: runs/battle
+total_timesteps: 2000000
+n_envs: 20
+seed: 0
+device: cpu
+checkpoint_every: 100000
+net_arch: [256, 256]
+
+ppo:
+  learning_rate: 0.0003
+  n_steps: 128              # par environnement : 2560 décisions par mise à jour
+  batch_size: 512
+  n_epochs: 10
+  gamma: 0.98               # combats courts (10 à 40 décisions)
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+  vf_coef: 0.5
+
+env:
+  rom: ROMs/PokemonBlue.gb
+  bank: data/battles/forged
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]
+  kinds: [wild, trainer]
+  trainer_weight: 3.0       # dresseurs sur-représentés (rares et décisifs)
+  flee_prob: 0.3            # épisodes sauvages où l'objectif demande de fuir
+  max_actions: 4000
+  reward:
+    win: 1.0
+    loss: -1.0
+    escape: -0.1
+    escape_when_asked: 0.5
+    win_when_flee_asked: -0.3
+    enemy_ko: 0.2
+    own_ko: -0.3
+    damage_dealt: 0.3
+    damage_taken: 0.3
+    step: -0.005
+    item_used: -0.15        # par objet de soin consommé (Potion : 300 ¥)
+
+bench:
+  every: 100000
+  episodes: 400
+  seeds: [40, 41, 42, 43, 44, 45, 46, 47]
+  workers: 2
+  seed: 0
