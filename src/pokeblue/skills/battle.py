@@ -3,6 +3,7 @@
 - Messages et animations : A (jamais B, qui annulerait une évolution).
 - Choix de l'attaque : multiplicateur de type Gen 1 × puissance × STAB × précision ×
   rapport Attaque/Défense (ou Spécial/Spécial selon le type), PP > 0.
+- Parc Safari : fuite systématique (pas de capture dans la baseline).
 - Fuite : combats sauvages quand l'objectif le demande (`flee_wild`) ou quand le
   Pokémon actif passe sous `flee_below` de ses PV sans objet de soin.
 - Soin : Potion (ou mieux) sur le Pokémon actif sous `heal_below` de ses PV.
@@ -89,6 +90,8 @@ class BattleSkill(BaseSkill):
             return self._yes_no(state, text, menu)
         if screen.contains_text("FIGHT"):
             return self._main_menu(state, screen)
+        if screen.contains_text("THROW ROCK"):       # Parc Safari : on ne fait que passer
+            return self._grid_move(screen, self._word_positions(screen, ("RUN",)).get("RUN"))
         if menu.index_of("SWITCH") >= 0:            # sous-menu d'un Pokémon de l'équipe
             return menu.press_towards(menu.index_of("SWITCH"))
         if "FORGOTTEN" in text and state.battle:    # quelle attaque oublier ?
@@ -114,13 +117,31 @@ class BattleSkill(BaseSkill):
             return menu.press_towards(menu.index_of("YES") if worth else no)
         return menu.press_towards(menu.index_of("YES"))   # Use next POKéMON?, abandonner…
 
-    def _main_menu(self, state: GameState, screen: Screen) -> Button:
+    @staticmethod
+    def _word_positions(screen: Screen, words) -> dict[str, tuple[int, int]]:
+        """Position du curseur devant chaque option d'un menu en grille."""
         positions = {}
-        for word in ("FIGHT", "ITEM", "RUN"):
+        for word in words:
             for y, row in enumerate(screen.text_rows(" ")):
                 x = row.find(word)
                 if x >= 0:
                     positions[word] = (x - 1, y)
+        return positions
+
+    @staticmethod
+    def _grid_move(screen: Screen, target: tuple[int, int] | None) -> Button:
+        if target is None or not screen.cursor_positions():
+            return "a"
+        cx, cy = screen.cursor_positions()[0]
+        tx, ty = target
+        if (cx, cy) == (tx, ty):
+            return "a"
+        if cy != ty:
+            return "down" if ty > cy else "up"
+        return "right" if tx > cx else "left"
+
+    def _main_menu(self, state: GameState, screen: Screen) -> Button:
+        positions = self._word_positions(screen, ("FIGHT", "ITEM", "RUN"))
         if len(positions) < 3 or not screen.cursor_positions():
             return "a"
         positions["PKMN"] = (positions["RUN"][0], positions["FIGHT"][1])
@@ -131,13 +152,7 @@ class BattleSkill(BaseSkill):
             self.pending_heal = True
         elif battle and battle.is_wild and self._wants_flee(state):
             target = "RUN"
-        cx, cy = screen.cursor_positions()[0]
-        tx, ty = positions[target]
-        if (cx, cy) == (tx, ty):
-            return "a"
-        if cy != ty:
-            return "down" if ty > cy else "up"
-        return "right" if tx > cx else "left"
+        return self._grid_move(screen, positions[target])
 
     def _wants_flee(self, state: GameState) -> bool:
         if self.goal is None:

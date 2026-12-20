@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAPS, MOVE_IDS, is_damaging
+from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAPS, MOVE_IDS, SPECIES, is_damaging
 from pokeblue.knowledge.maps import load_map, map_names
 from pokeblue.knowledge.navigation import FIELD_MOVES, Navigator, Progress, Square
 from pokeblue.knowledge.progression import (
@@ -67,15 +67,17 @@ def _here(state: GameState) -> str:
 
 
 def hm_to_teach(state: GameState) -> Goal | None:
-    """CS du sac utilisable hors combat (badge obtenu) qu'aucun Pokémon ne connaît.
-
-    Simplification : la CS est apprise au premier Pokémon de l'équipe (les
-    compatibilités CT/CS ne sont pas encore extraites de pokered)."""
+    """CS du sac utilisable hors combat (badge obtenu) qu'aucun Pokémon ne connaît :
+    elle est apprise au premier Pokémon de l'équipe qui en est capable (tmhm)."""
     for move, badge in FIELD_MOVES.values():
         item = ITEM_IDS[f"HM_{move}"]
         known = any(MOVE_IDS[move] in mon.moves for mon in state.party)
-        if state.item_count(item) and not known and state.has_badge(getattr(sym, f"BIT_{badge}")):
-            return Goal("teach", {"item": f"HM_{move}", "move": move, "party_index": 0})
+        if not state.item_count(item) or known or not state.has_badge(getattr(sym, f"BIT_{badge}")):
+            continue
+        able = next((i for i, mon in enumerate(state.party)
+                     if MOVE_IDS[move] in SPECIES[mon.species].tmhm), None)
+        if able is not None:
+            return Goal("teach", {"item": f"HM_{move}", "move": move, "party_index": able})
     return None
 
 
@@ -147,7 +149,10 @@ class Strategy:
     def battle_goal(self, state: GameState) -> Goal:
         m = self.milestone(state)
         ready = m is None or max_level(state) >= self.target_level(state, m)
-        return Goal("battle", {"flee_wild": self.config.flee_when_ready and ready,
+        # Sur la carte cible du jalon, un combat « sauvage » est souvent le jalon lui-même
+        # (Ossatueur spectral, Ronflex) : le fuir relancerait le script.
+        scripted = m is not None and _here(state) in (m.target_map, (m.approach or {}).get("map"))
+        return Goal("battle", {"flee_wild": self.config.flee_when_ready and ready and not scripted,
                                "heal_below": self.config.battle_heal_below,
                                "flee_below": self.config.flee_below})
 

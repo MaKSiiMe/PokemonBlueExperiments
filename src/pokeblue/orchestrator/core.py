@@ -29,7 +29,7 @@ from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
 from pokeblue.skills.battle import BattleSkill
 from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
-from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill
+from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill, UseItemSkill
 from pokeblue.skills.navigation import NavigationSkill
 from pokeblue.skills.puzzles import TrashCanSkill
 from pokeblue.state.game_state import GameState
@@ -89,6 +89,7 @@ class Orchestrator:
             "navigate": NavigationSkill(), "heal": HealSkill(), "train": TrainSkill(),
             "dialog": DialogSkill(), "wander": WanderSkill(self.rng),
             "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(), "buy": BuySkill(),
+            "use_item": UseItemSkill(),
         }
         self.field_move = FieldMoveSkill()
         self.sub: BaseSkill | None = None     # capacité de terrain demandée par la navigation
@@ -136,7 +137,9 @@ class Orchestrator:
 
         if mode in (Mode.DIALOG, Mode.MENU) and not getattr(self.active, "handles_menus", False):
             self.decision_point = True
-            return dialog_button(state)
+            choose = getattr(self.active, "menu_choice", None) or (
+                self.active_goal.get("choose") if self.active_goal else None)
+            return dialog_button(state, choose=choose)
         if state.scripted:
             self.decision_point = True
 

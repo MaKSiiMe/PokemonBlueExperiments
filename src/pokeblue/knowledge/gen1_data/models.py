@@ -31,6 +31,7 @@ class Species(NamedTuple):
     base_exp: int
     start_moves: tuple[int, ...]  # attaques connues au niveau 1 (sans NO_MOVE)
     growth_rate: str              # constante pokered, ex. "GROWTH_MEDIUM_SLOW"
+    tmhm: tuple[int, ...] = ()    # attaques de CT/CS apprenables (macro `tmhm`)
 
 
 class MapInfo(NamedTuple):

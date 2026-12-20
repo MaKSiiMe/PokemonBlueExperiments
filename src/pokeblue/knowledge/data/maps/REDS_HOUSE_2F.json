@@ -18,6 +18,8 @@
  "signs": [],
  "objects": [],
  "gym_leader_no": null,
+ "elevator": null,
+ "spinners": [],
  "padded_blocks": 0,
  "blocks": "101105080f0f0f0f0f0d0f0f0c0f0f12",
  "wild": null,

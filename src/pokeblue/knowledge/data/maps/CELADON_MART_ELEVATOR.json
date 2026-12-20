@@ -30,6 +30,41 @@
  ],
  "objects": [],
  "gym_leader_no": null,
+ "elevator": {
+  "panel": [
+   3,
+   0
+  ],
+  "floors": [
+   {
+    "label": "1F",
+    "warp": 6,
+    "map": "CELADON_MART_1F"
+   },
+   {
+    "label": "2F",
+    "warp": 3,
+    "map": "CELADON_MART_2F"
+   },
+   {
+    "label": "3F",
+    "warp": 3,
+    "map": "CELADON_MART_3F"
+   },
+   {
+    "label": "4F",
+    "warp": 3,
+    "map": "CELADON_MART_4F"
+   },
+   {
+    "label": "5F",
+    "warp": 3,
+    "map": "CELADON_MART_5F"
+   }
+  ],
+  "requires_items": []
+ },
+ "spinners": [],
  "padded_blocks": 0,
  "blocks": "2a2b2829",
  "wild": null,

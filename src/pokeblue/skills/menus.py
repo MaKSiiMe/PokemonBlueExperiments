@@ -216,6 +216,8 @@ class BuySkill(Navigating, BaseSkill):
         menu = read_menu(screen)
         if menu is None:
             return "a"
+        if self.menu_choice and menu.index_of(self.menu_choice) >= 0:     # étage d'ascenseur
+            return menu.press_towards(menu.index_of(self.menu_choice))
         if menu.index_of("BUY") >= 0 and menu.index_of("QUIT") >= 0:
             return menu.press_towards(menu.index_of("QUIT" if self.finished else "BUY"))
         if menu.index_of("YES") >= 0 and menu.index_of("NO") >= 0:
@@ -228,3 +230,53 @@ class BuySkill(Navigating, BaseSkill):
             self.finished = True
             return "b"
         return menu.press_towards(index)
+
+
+class UseItemSkill(Navigating, BaseSkill):
+    """Aller sur l'une des `squares` de `map` puis utiliser `item` depuis le sac
+    (Pokéflûte devant Ronflex…)."""
+
+    name = "use_item"
+    budget_steps = 1500
+    handles_menus = True
+
+    def start(self, goal: Goal, state: GameState) -> None:
+        super().start(goal, state)
+        self.nav = NavigationSkill()
+        self.nav.start(Goal("navigate", {"map": goal["map"], "squares": goal["squares"]}), state)
+        self.item = ITEM_IDS[goal["item"]]
+        self.used = False
+
+    def _act(self, state: GameState) -> Button | None:
+        mode = detect_mode(state)
+        if mode is Mode.TRANSITION or (mode is Mode.OVERWORLD and state.scripted):
+            return None
+        if mode is Mode.OVERWORLD:
+            if self.used:
+                self.done = True
+                return None
+            if self.nav.status(state) is not SkillStatus.SUCCESS:
+                button = self.nav.act(state)
+                if self.nav.status(state) in (SkillStatus.FAILURE, SkillStatus.TIMEOUT):
+                    self.fail(f"navigation : {self.nav.failure or 'timeout'}")
+                if button is not None or self.nav.status(state) is not SkillStatus.SUCCESS:
+                    return button
+            if not state.item_count(self.item):
+                self.fail(f"{self.goal['item']} absent du sac")
+                return None
+            return "start"
+        if mode is Mode.DIALOG:
+            return "a"
+        screen = Screen(state.tilemap)
+        menu = read_menu(screen)
+        if menu is None:
+            return "a"
+        if self.used:
+            return dialog_button(state)
+        if _start_menu(menu):
+            return menu.press_towards(menu.index_of("ITEM"))
+        if menu.index_of("USE") >= 0 and menu.index_of("TOSS") >= 0:
+            index = menu.index_of("USE")
+            self.used = menu.selected == index
+            return menu.press_towards(index)
+        return bag_button(menu, state, self.item)

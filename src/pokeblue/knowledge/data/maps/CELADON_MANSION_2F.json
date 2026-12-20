@@ -42,6 +42,8 @@
  ],
  "objects": [],
  "gym_leader_no": null,
+ "elevator": null,
+ "spinners": [],
  "padded_blocks": 0,
  "blocks": "0f14151911111a07270b04072b1213072f0c0d0707070707",
  "wild": null,
