@@ -35,6 +35,8 @@ class BattleBank:
         if not entries:
             raise ValueError("banque de départs vide")
         self.entries = entries
+        self._weights: list[float] | None = None
+        self._weights_key: tuple | None = None
 
     @classmethod
     def load(cls, root: str | Path | list, seeds: list[int] | None = None,
@@ -68,13 +70,27 @@ class BattleBank:
     def __len__(self) -> int:
         return len(self.entries)
 
-    def sample(self, rng: random.Random, trainer_weight: float = 1.0) -> BankEntry:
+    def sample(self, rng: random.Random, trainer_weight: float = 1.0,
+               milestone_weights: dict[str, float] | None = None) -> BankEntry:
         """Tirage d'un départ ; `trainer_weight` > 1 sur-représente les dresseurs
-        (plus rares que les sauvages, et décisifs pour la progression)."""
-        if trainer_weight == 1.0:
+        (plus rares que les sauvages, et décisifs pour la progression) ;
+        `milestone_weights` multiplie le poids des départs dont le jalon commence par
+        une clé (ex. {"forged": 8} : fin de jeu forgée, peu nombreuse)."""
+        if trainer_weight == 1.0 and not milestone_weights:
             return rng.choice(self.entries)
-        weights = [trainer_weight if e.kind == "trainer" else 1.0 for e in self.entries]
-        return rng.choices(self.entries, weights=weights, k=1)[0]
+        if self._weights is None or self._weights_key != (trainer_weight, str(milestone_weights)):
+            self._weights_key = (trainer_weight, str(milestone_weights))
+            self._weights = [self._weight(e, trainer_weight, milestone_weights or {})
+                             for e in self.entries]
+        return rng.choices(self.entries, weights=self._weights, k=1)[0]
+
+    @staticmethod
+    def _weight(e: BankEntry, trainer_weight: float, milestone_weights: dict) -> float:
+        w = trainer_weight if e.kind == "trainer" else 1.0
+        for prefix, factor in milestone_weights.items():
+            if (e.milestone or "").startswith(prefix):
+                w *= factor
+        return w
 
     def summary(self) -> dict:
         kinds: dict[str, int] = {}

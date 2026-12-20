@@ -33,6 +33,10 @@ class BenchConfig:
     seeds: list[int] = field(default_factory=lambda: [10, 11])
     workers: int = 2
     seed: int = 0
+    # Volets supplémentaires, chacun avec sa banque et ses graines de test, ex.
+    # [{name: ligue, bank: data/battles/forged, seeds: [140, …], episodes: 150}].
+    # Avec des volets, le meilleur modèle est celui du meilleur taux de victoire moyen.
+    suites: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -65,6 +69,15 @@ class TrainConfig:
 
     def test_env(self) -> BattleEnvConfig:
         return replace(self.env, seeds=self.bench.seeds)
+
+    def bench_suites(self) -> list[tuple[str, BattleEnvConfig, int]]:
+        """(nom, environnement de test, combats) : le banc principal puis les volets."""
+        out = [("principal", self.test_env(), self.bench.episodes)]
+        for suite in self.bench.suites:
+            env = replace(self.env, bank=suite.get("bank", self.env.bank), seeds=suite["seeds"],
+                          badges=suite.get("badges"))
+            out.append((suite["name"], env, suite.get("episodes", self.bench.episodes)))
+        return out
 
 
 def _make_env(config: BattleEnvConfig, seed: int):
@@ -110,17 +123,29 @@ def _callbacks(config: TrainConfig):
             self.next_at += config.bench.every
             latest = run_dir / "latest.zip"
             self.model.save(latest)
-            result = run_bench(config.test_env(), str(latest), config.bench.episodes,
-                               config.bench.seed, config.bench.workers)
-            s = result["summary"]["all"]
-            for key in ("win", "loss", "escape", "truncated", "reward", "party_hp", "items_used"):
-                self.logger.record(f"bench/{key}", s[key])
+            summaries, wins = {}, []
+            for name, env, episodes in config.bench_suites():
+                result = run_bench(env, str(latest), episodes, config.bench.seed,
+                                   config.bench.workers)
+                summaries[name] = result["summary"]
+                s = result["summary"]["all"]
+                prefix = "bench" if name == "principal" else f"bench_{name}"
+                for key in ("win", "loss", "escape", "truncated", "reward", "party_hp",
+                            "items_used"):
+                    self.logger.record(f"{prefix}/{key}", s[key])
+                wins.append(s["win"])
+                print(format_summary(f"[banc {self.num_timesteps} — {name}]", result["summary"]),
+                      flush=True)
+            record = {"timesteps": self.num_timesteps, "time": time.time(),
+                      "summary": summaries["principal"]}
+            if config.bench.suites:
+                record["suites"] = summaries
             with open(run_dir / "bench.jsonl", "a", encoding="utf-8") as f:
-                f.write(json.dumps({"timesteps": self.num_timesteps, "time": time.time(),
-                                    "summary": result["summary"]}) + "\n")
-            print(format_summary(f"[banc {self.num_timesteps}]", result["summary"]), flush=True)
-            if s["reward"] > self.best:
-                self.best = s["reward"]
+                f.write(json.dumps(record) + "\n")
+            score = (sum(wins) / len(wins) if config.bench.suites
+                     else summaries["principal"]["all"]["reward"])
+            if score > self.best:
+                self.best = score
                 self.model.save(run_dir / "best.zip")
             return True
 
@@ -173,10 +198,13 @@ def train(config: TrainConfig, resume: str | None = None) -> Path:
     baseline = run_dir / "baseline_bench.json"
     if not baseline.exists():
         print("banc de la baseline scriptée (référence)…", flush=True)
-        ref = run_bench(config.test_env(), SCRIPTED, config.bench.episodes, config.bench.seed,
-                        config.bench.workers)
-        baseline.write_text(json.dumps(ref["summary"], indent=2), encoding="utf-8")
-        print(format_summary("[baseline scriptée]", ref["summary"]), flush=True)
+        refs = {}
+        for name, env, episodes in config.bench_suites():
+            ref = run_bench(env, SCRIPTED, episodes, config.bench.seed, config.bench.workers)
+            refs[name] = ref["summary"]
+            print(format_summary(f"[baseline scriptée — {name}]", ref["summary"]), flush=True)
+        baseline.write_text(json.dumps(refs["principal"] if len(refs) == 1 else refs, indent=2),
+                            encoding="utf-8")
 
     envs = [_make_env(config.env, config.seed * 1000 + i) for i in range(config.n_envs)]
     venv = VecMonitor(lean_subproc_vec_env(envs) if config.n_envs > 1 else _single(envs[0]))

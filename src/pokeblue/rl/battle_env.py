@@ -90,6 +90,7 @@ class BattleEnvConfig:
     kinds: tuple[str, ...] = ("wild", "trainer")
     badges: list[int] | None = None         # badges au début du combat (None : tous)
     trainer_weight: float = 3.0
+    milestone_weights: dict[str, float] | None = None   # ex. {"forged": 8} (BattleBank.sample)
     flee_prob: float = 0.3                  # part des épisodes où la fuite est demandée
     max_actions: int = 4000                 # actions émulateur par combat (troncature)
     fast_options: bool = True               # animations coupées, texte rapide (vitesse)
@@ -136,7 +137,8 @@ class BattleEnv(gym.Env):
             self.emu = Emulator(self.config.rom)
         options = options or {}
         for _ in range(20):                  # un départ sans point de décision est retiré
-            self.entry = options.get("entry") or self.bank.sample(self.rng, self.config.trainer_weight)
+            self.entry = options.get("entry") or self.bank.sample(
+                self.rng, self.config.trainer_weight, self.config.milestone_weights)
             self.flee_asked = options.get("flee_asked", self.entry.kind == "wild"
                                           and self.rng.random() < self.config.flee_prob)
             self.emu.load_state(self.entry.load())

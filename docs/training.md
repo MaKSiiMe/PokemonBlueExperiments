@@ -169,6 +169,44 @@ Enseignements :
 - À vérifier : le compteur de blackouts du runner dépasse celui des K.O. (15 contre 7
   pour la baseline). Il compte probablement plusieurs fois le même blackout.
 
+## Fin de jeu : forge, Ligue enchaînée, run final (20/12)
+
+La baseline s'arrête au 4ᵉ badge, donc ni la banque ni l'agent ne voyaient la fin du
+jeu. La **forge** (`rl/forge.py`) écrit une équipe en RAM, puis déclenche un combat
+de dresseur par le chemin normal du moteur : la boucle de l'overworld lance
+`NewBattle` dès que `wCurOpponent` est non nul (home/overworld.asm). L'adversaire est
+exactement celui du jeu.
+- Les formules CalcStat et GrowthRateTable de pokered sont vérifiées sur 599 Pokémon
+  réels des sauvegardes.
+- Une équipe de deux Pokémon a révélé deux boucles du BattleSkill, invisibles avec la
+  baseline à un seul Pokémon : la question du style Alterné, et un soin dont le
+  premier A est ignoré. Elles sont corrigées, et les parties de la baseline restent
+  identiques pas à pas.
+
+| banque (`data/battles/forged`) | lots | contenu |
+|---|---|---|
+| `forge-battles` | 100-139 entraînement, 140-147 test | Koga, Morgane, Auguste, Giovanni, Conseil 4, 3 équipes du Champion, PV pleins (722) |
+| `forge-battles --league-only --fatigue` | 150-189 entraînement, 190-199 test | Conseil 4 et Champion avec l'équipe entamée : PV 30-100 %, PP dépensés, K.O. possible, sac variable (447) |
+
+`pokeblue league-bench` joue **le Conseil 4 d'affilée** (Olga → Aldo → Agatha → Peter
+→ Champion). PV, PP, statuts et sac passent d'un combat au suivant ; on ne soigne
+qu'en combat, faute de skill pour le menu entre deux salles.
+
+Baseline scriptée (référence) :
+
+| banc | résultat |
+|---|---|
+| combats isolés à PV pleins (120, test) | 39 % de victoires ; Olga 1/13, Agatha 2/12, Peter 3/9, Champion 1/32 |
+| combats de Ligue fatigués (91, test) | 16 % |
+| Ligue enchaînée (40 équipes, graines 300-339) | Olga battue 30 %, Aldo 18 %, Agatha 5 %, Peter 0 %, **Champion 0 %** |
+
+Run final : `scripts/gen_final_config.py --reward <variante gagnante>` génère
+`configs/train/battle-final.yaml`.
+- Banques : baseline et forgée, la fin de jeu pondérée ×6 (`milestone_weights`).
+- Banc à trois volets (`bench.suites`) : début de partie, Ligue, Ligue fatiguée.
+  `best.zip` garde le meilleur taux de victoire moyen des trois.
+- Ensuite : `pokeblue league-bench --policy scripted --policy runs/battle/<nom>/best.zip`.
+
 ## Limites connues
 
 - **La banque s'arrête au 4ᵉ badge**, parce que la baseline bloque à `get_drink`
