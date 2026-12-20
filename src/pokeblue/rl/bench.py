@@ -85,7 +85,7 @@ def run_bench(config: BattleEnvConfig, spec: str, episodes: int = 200, seed: int
               workers: int = 1) -> dict:
     """Joue `episodes` départs de `config.seeds` avec la politique `spec`
     ("scripted" ou chemin d'un modèle)."""
-    bank = BattleBank.load(config.bank, config.seeds, config.kinds)
+    bank = BattleBank.load(config.bank, config.seeds, config.kinds, config.badges)
     entries = bench_entries(bank, episodes, seed, config.flee_prob)
     workers = max(1, min(workers, len(entries)))
     chunks = [entries[i::workers] for i in range(workers)]

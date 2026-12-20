@@ -38,8 +38,10 @@ class BattleBank:
 
     @classmethod
     def load(cls, root: str | Path, seeds: list[int] | None = None,
-             kinds: tuple[str, ...] = ("wild", "trainer")) -> BattleBank:
-        """Toutes les entrées de `root/seed_*/index.jsonl` (filtrées par graine et type)."""
+             kinds: tuple[str, ...] = ("wild", "trainer"),
+             badges: list[int] | None = None) -> BattleBank:
+        """Toutes les entrées de `root/seed_*/index.jsonl`, filtrées par graine, type et
+        nombre de badges au début du combat (ex. [0] : avant Pierre)."""
         root = Path(root)
         entries = []
         for index in sorted(root.glob("seed_*/index.jsonl")):
@@ -49,6 +51,8 @@ class BattleBank:
                     continue
                 if raw["kind"] not in kinds:
                     continue
+                if badges is not None and raw["badges"] not in badges:
+                    continue
                 entries.append(BankEntry(
                     path=index.parent / raw["file"], seed=raw["seed"], step=raw["step"],
                     map=raw["map"], kind=raw["kind"], badges=raw["badges"],
@@ -56,7 +60,8 @@ class BattleBank:
                     party=tuple((str(name), level) for name, level in raw["party"]),
                 ))
         if not entries:
-            raise ValueError(f"aucun départ dans {root} (graines {seeds}, types {kinds})")
+            raise ValueError(f"aucun départ dans {root} (graines {seeds}, types {kinds}, "
+                             f"badges {badges})")
         return cls(entries)
 
     def __len__(self) -> int:

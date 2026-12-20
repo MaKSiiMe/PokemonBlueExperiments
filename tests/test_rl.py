@@ -133,6 +133,9 @@ def test_bank_load_filters_and_split(tmp_path):
     assert len(bank) == 3 and bank.entries[0].load() == b"state"
     assert len(BattleBank.load(tmp_path, seeds=[1])) == 1
     assert len(BattleBank.load(tmp_path, kinds=("trainer",))) == 1
+    assert len(BattleBank.load(tmp_path, badges=[0])) == 3
+    with pytest.raises(ValueError):
+        BattleBank.load(tmp_path, badges=[1])
     with pytest.raises(ValueError):
         BattleBank.load(tmp_path, seeds=[7])
 

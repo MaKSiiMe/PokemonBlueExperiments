@@ -81,6 +81,7 @@ class BattleEnvConfig:
     bank: str = "data/battles/baseline"
     seeds: list[int] | None = None          # graines de partie retenues (None : toutes)
     kinds: tuple[str, ...] = ("wild", "trainer")
+    badges: list[int] | None = None         # badges au début du combat (None : tous)
     trainer_weight: float = 3.0
     flee_prob: float = 0.3                  # part des épisodes où la fuite est demandée
     max_actions: int = 4000                 # actions émulateur par combat (troncature)
@@ -105,7 +106,8 @@ class BattleEnv(gym.Env):
         self.config = config or BattleEnvConfig()
         self.observation_space = gym.spaces.Box(-1.0, 2.0, (OBS_SIZE,), dtype=np.float32)
         self.action_space = gym.spaces.Discrete(N_ACTIONS)
-        self.bank = bank or BattleBank.load(self.config.bank, self.config.seeds, self.config.kinds)
+        self.bank = bank or BattleBank.load(self.config.bank, self.config.seeds, self.config.kinds,
+                                           self.config.badges)
         self.rng = random.Random(seed)
         self.emu: Emulator | None = None
         self.policy = ExternalPolicy()
