@@ -37,8 +37,7 @@ class StudentTrainConfig:
     device: str = "cuda"
     only_success: bool = True
     init: str | None = None           # reprendre un modèle (DAgger)
-    memory: bool = False              # mémoire courte (student.memory) ajoutée au vecteur
-    files_per_chunk: int = 40         # parties chargées à la fois (mémoire vive bornée)
+    files_per_chunk: int = 24         # parties chargées à la fois (mémoire vive bornée)
 
 
 def episode_files(dirs: list[str], seeds: list[int], only_success: bool = True) -> list[Path]:
@@ -71,15 +70,10 @@ def usable(npz: Path, data: dict[str, np.ndarray]) -> np.ndarray:
     return keep
 
 
-def load_files(files: list[Path], memory: bool = False) -> dict[str, np.ndarray]:
+def load_files(files: list[Path]) -> dict[str, np.ndarray]:
     parts: dict[str, list] = {"tiles": [], "maps": [], "vecs": [], "labels": []}
     for npz in files:
         data = dict(np.load(npz))
-        if memory:
-            from pokeblue.student.memory import memory_for_episode
-
-            mem = memory_for_episode(data["maps"], data["vecs"].astype(np.float32))
-            data["vecs"] = np.concatenate([data["vecs"], mem.astype(np.float16)], axis=1)
         keep = usable(npz, data)
         for k in parts:
             parts[k].append(data[k][keep])
@@ -88,22 +82,20 @@ def load_files(files: list[Path], memory: bool = False) -> dict[str, np.ndarray]
     return {k: np.concatenate(v) for k, v in parts.items()}
 
 
-def load(dirs: list[str], seeds: list[int], only_success: bool = True,
-         memory: bool = False) -> dict[str, np.ndarray]:
+def load(dirs: list[str], seeds: list[int], only_success: bool = True) -> dict[str, np.ndarray]:
     files = episode_files(dirs, seeds, only_success)
     if not files:
         raise ValueError(f"aucune donnée dans {dirs} pour les graines {seeds}")
-    return load_files(files, memory)
+    return load_files(files)
 
 
-def iter_chunks(files: list[Path], rng: np.random.Generator, files_per_chunk: int,
-                memory: bool):
+def iter_chunks(files: list[Path], rng: np.random.Generator, files_per_chunk: int):
     """Les parties mélangées, chargées `files_per_chunk` à la fois : la mémoire ne
     dépend plus de la quantité totale de données (3,6 M d'exemples = 6,6 Go, au-delà
     de la RAM de WSL)."""
     order = [files[i] for i in rng.permutation(len(files))]
     for start in range(0, len(order), files_per_chunk):
-        yield load_files(order[start:start + files_per_chunk], memory)
+        yield load_files(order[start:start + files_per_chunk])
 
 
 def _batches(n: int, size: int, rng: np.random.Generator | None):
@@ -135,6 +127,18 @@ def evaluate(model, data: dict, device: str, batch: int = 4096) -> dict:
                            for a in range(N_ACTIONS)}}
 
 
+def extend(weights: dict, vec_size: int) -> dict:
+    """Modèle d'avant les EXTRAS : les nouvelles entrées partent d'un poids nul, le modèle
+    joue donc exactement comme avant tant qu'il n'a pas appris à s'en servir."""
+    import torch as th
+
+    old = weights["state.0.weight"]
+    missing = vec_size - old.shape[1]
+    if missing <= 0:
+        return weights
+    return weights | {"state.0.weight": th.cat([old, old.new_zeros(old.shape[0], missing)], dim=1)}
+
+
 def train(config: StudentTrainConfig) -> Path:
     import torch as th
 
@@ -146,18 +150,13 @@ def train(config: StudentTrainConfig) -> Path:
     train_files = episode_files(config.data, config.train_seeds, config.only_success)
     if not train_files:
         raise ValueError(f"aucune donnée d'entraînement dans {config.data}")
-    val_data = load(config.data, config.val_seeds, config.only_success, config.memory)
-    probe = load_files(train_files[:1], config.memory)
+    val_data = load(config.data, config.val_seeds, config.only_success)
     print(f"imitation : {len(train_files)} parties d'entraînement (lues par morceaux de "
           f"{config.files_per_chunk}), {len(val_data['labels'])} exemples de validation "
           f"({device})", flush=True)
-    model = StudentNet(vec_size=probe["vecs"].shape[1]).to(device)
+    model = StudentNet().to(device)
     if config.init:
-        state = th.load(config.init, map_location=device)
-        if state["state.0.weight"].shape[1] == model.vec_size:
-            model.load_state_dict(state)
-        else:
-            print("modèle de départ ignoré : taille d'observation différente (mémoire)", flush=True)
+        model.load_state_dict(extend(th.load(config.init, map_location=device), model.vec_size))
     optimizer = th.optim.AdamW(model.parameters(), lr=config.learning_rate,
                                weight_decay=config.weight_decay)
     rng = np.random.default_rng(0)
@@ -165,7 +164,7 @@ def train(config: StudentTrainConfig) -> Path:
     for epoch in range(config.epochs):
         t0 = time.perf_counter()
         seen, train_probe = 0, None
-        for chunk in iter_chunks(train_files, rng, config.files_per_chunk, config.memory):
+        for chunk in iter_chunks(train_files, rng, config.files_per_chunk):
             if train_probe is None:
                 train_probe = {k: v[:50_000] for k, v in chunk.items()}
             for idx in _batches(len(chunk["labels"]), config.batch_size, rng):

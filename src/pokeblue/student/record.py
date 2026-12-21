@@ -72,7 +72,7 @@ def press(emu: Emulator, action: int) -> None:
 def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
     rng = random.Random(seed)
     wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
-    tiles, maps, vecs, labels, valid = [], [], [], [], []
+    tiles, maps, vecs, labels, valid, actions = [], [], [], [], [], []
     recent: deque = deque(maxlen=RESCUE_WINDOW)
     rescue = rescues = 0
     milestones: dict[str, int] = {}
@@ -122,6 +122,7 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
                 executed = label
             orch.executed(None if executed == NOOP else BUTTONS[executed])
             press(emu, executed)
+            actions.append(executed)
             prev = executed
     meta = {"seed": seed, "steps": step, "success": config.stop_at in milestones,
             "student_actions": student_actions, "rescues": rescues, "teacher_informed": True,
@@ -130,7 +131,8 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out_dir / f"seed_{seed:03d}.npz", tiles=np.asarray(tiles, np.uint8),
                         maps=np.asarray(maps, np.uint8), vecs=np.asarray(vecs, np.float16),
-                        labels=np.asarray(labels, np.uint8), valid=np.asarray(valid, bool))
+                        labels=np.asarray(labels, np.uint8), valid=np.asarray(valid, bool),
+                        actions=np.asarray(actions, np.uint8))
     (out_dir / f"seed_{seed:03d}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 

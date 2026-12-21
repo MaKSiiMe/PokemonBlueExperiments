@@ -6,8 +6,18 @@ import numpy as np
 import pytest
 from test_skills import mon, state
 
-from pokeblue.knowledge.gen1_data import EVENT_IDS
-from pokeblue.student.obs import N_ACTIONS, NOOP, TILES, VEC_SIZE, action_of, encode
+from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS
+from pokeblue.rl.features import OBS_SIZE
+from pokeblue.student.obs import (
+    CORE_SIZE,
+    N_ACTIONS,
+    NOOP,
+    TILES,
+    VEC_SIZE,
+    action_of,
+    encode,
+    extras,
+)
 
 
 def test_action_of_buttons_and_noop():
@@ -22,9 +32,9 @@ def test_encode_shapes_and_event_flags():
     assert tiles.shape == (TILES,) and tiles.dtype == np.uint8
     assert vec.shape == (VEC_SIZE,) and vec.dtype == np.float32
     assert vec.min() >= 0.0 and vec.max() <= 1.0
-    from pokeblue.rl.features import OBS_SIZE
-    assert vec[-OBS_SIZE - N_ACTIONS + 3] == 1.0            # action précédente
-    assert not vec[-OBS_SIZE:].any()                        # hors combat
+    battle = CORE_SIZE - OBS_SIZE
+    assert vec[battle - N_ACTIONS + 3] == 1.0               # action précédente
+    assert not vec[battle:CORE_SIZE].any()                  # hors combat
     assert vec.sum() > 3                                    # équipe, badge, drapeau, mode…
 
 
@@ -49,26 +59,6 @@ def test_load_splits_by_game_and_skips_failures(tmp_path):
     data = load([str(tmp_path)], [0, 1, 2])
     assert len(data["labels"]) == 5 + 7                     # la partie échouée est écartée
     assert len(load([str(tmp_path)], [0, 1, 2], only_success=False)["labels"]) == 18
-
-
-def test_memory_online_matches_recorded():
-    from pokeblue.student.memory import MEMORY_SIZE, Memory, memory_for_episode
-
-    rng = np.random.default_rng(0)
-    states = [(1, 5, 5, 4), (1, 5, 5, 0), (1, 5, 4, 0), (1, 5, 5, 1), (1, 5, 5, 8)]
-    maps, vecs, online, mem = [], [], [], Memory()
-    for map_id, x, y, prev in states:
-        s = state(map_id=map_id, x=x, y=y, party=[mon()])
-        _, m, v = encode(s, prev_action=prev)
-        maps.append(m)
-        vecs.append(v.astype(np.float16))
-        online.append(mem.update(m, x, y, prev))
-    recorded = memory_for_episode(np.asarray(maps, np.uint8), np.asarray(vecs).astype(np.float32))
-    assert recorded.shape == (5, MEMORY_SIZE)
-    assert np.array_equal(recorded, np.asarray(online))
-    assert online[1][0] > 0 and online[2][0] == 0          # immobile, puis déplacé
-    assert online[3][1] > online[2][1]                      # (5,5) revisitée
-    del rng
 
 
 def test_teacher_is_told_which_button_was_really_pressed():
@@ -107,3 +97,24 @@ def test_scripted_and_overworld_columns_match_encode():
 
     free, held = encode(state())[2], encode(state(joy_ignore=0xFF))[2]
     assert free[OVERWORLD_COLUMN] == 1 and free[SCRIPTED_COLUMN] == 0 and held[SCRIPTED_COLUMN] == 1
+
+
+def test_extras_separate_values_around_teacher_thresholds():
+    """1 465 ¥ et 1 500 ¥, 2 et 3 Potions, 0 PP : des entrées entières diffèrent."""
+    potion = ITEM_IDS["POTION"]
+    base = dict(party=[mon(level=13)], money=1465, bag=[(potion, 2)])
+    ref = extras(state(**base))
+    for change in ({"money": 1500}, {"bag": [(potion, 3)]}, {"party": [mon(level=14)]},
+                   {"party": [mon(level=13, pp=(0, 0, 0, 0))]}):
+        assert np.abs(extras(state(**(base | change))) - ref).max() == 1.0, change
+
+
+def test_extended_model_plays_like_the_old_one():
+    torch = pytest.importorskip("torch")
+    from pokeblue.student.model import StudentNet
+    from pokeblue.student.train import extend
+
+    old, new = StudentNet(vec_size=CORE_SIZE), StudentNet()
+    new.load_state_dict(extend(old.state_dict(), VEC_SIZE))
+    tiles, maps, vecs = torch.randint(0, 255, (4, TILES)), torch.tensor([1, 2, 3, 4]), torch.rand(4, VEC_SIZE)
+    assert torch.allclose(old(tiles, maps, vecs[:, :CORE_SIZE])[0], new(tiles, maps, vecs)[0], atol=1e-5)

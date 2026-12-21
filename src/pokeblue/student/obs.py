@@ -7,6 +7,11 @@
             combat ce qu'un joueur voit (PV, types, attaques, efficacité, PP : les
             163 valeurs de pokeblue.rl.features ; zéros hors combat).
 
+            Puis les `EXTRAS`, ce qu'un joueur lit dans ses menus : argent, niveau, PV et
+            quantités en paliers, PP et puissance des attaques, CS connues, sac entier.
+            Une seule valeur continue ne suffit pas : à 1 465 ¥, l'élève hésitait entre
+            acheter (à partir de 1 500 ¥) et s'entraîner, et oscillait sans fin.
+
 Rien ne vient du script (pas d'objectif, pas de chemin) : l'élève doit déduire où
 aller de ce qu'il voit et de sa progression (drapeaux).
 """
@@ -15,7 +20,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from pokeblue.knowledge.gen1_data import EVENTS, ITEM_IDS
+from pokeblue.knowledge.gen1_data import EVENTS, ITEM_IDS, ITEMS, MOVE_IDS, MOVES
 from pokeblue.rl.features import OBS_SIZE as BATTLE_SIZE
 from pokeblue.rl.features import encode as battle_features
 from pokeblue.state import ram_symbols as sym
@@ -32,13 +37,55 @@ TRACKED_ITEMS = ("POTION", "SUPER_POTION", "HYPER_POTION", "POKE_BALL", "OAKS_PA
                  "POKEDEX", "TOWN_MAP", "HM_CUT", "S_S_TICKET", "BICYCLE")
 COORD_SCALE = 64.0
 
-VEC_SIZE = (2 + 4 + len(MODES) + 2 + 3 + 6 * 4 + 8 + 1 + len(TRACKED_ITEMS)
+HM_MOVES = ("CUT", "FLY", "SURF", "STRENGTH", "FLASH")
+COUNTED_ITEMS = ("POTION", "SUPER_POTION", "HYPER_POTION", "MAX_POTION", "FULL_RESTORE",
+                 "REVIVE", "POKE_BALL", "GREAT_BALL")
+ITEM_INDEX = {item: i for i, item in enumerate(sorted(ITEMS))}
+MONEY_STEPS = np.array([*range(100, 3_001, 100), *range(3_500, 10_001, 500),
+                        *range(20_000, 100_001, 10_000)])
+LEVELS, HP_STEPS, COUNTS, MOVE_VALUES = 101, 20, 10, 5
+EXTRAS = (LEVELS + HP_STEPS + 4 * MOVE_VALUES + len(HM_MOVES) + len(MONEY_STEPS)
+          + COUNTS * (len(COUNTED_ITEMS) + 1) + len(ITEM_INDEX))
+# Taille avant les EXTRAS : les modèles d'avant le 21/12 au soir lisent ce début de vecteur.
+CORE_SIZE = (2 + 4 + len(MODES) + 2 + 3 + 6 * 4 + 8 + 1 + len(TRACKED_ITEMS)
             + len(EVENT_INDEX) + N_ACTIONS + BATTLE_SIZE)
+VEC_SIZE = CORE_SIZE + EXTRAS
 TILES = sym.SCREEN_AREA
 
 
 def action_of(button: str | None) -> int:
     return NOOP if button is None else ACTION_INDEX[button]
+
+
+def extras(state: GameState) -> np.ndarray:
+    """Paliers (1 jusqu'à la valeur, 0 ensuite) et contenu des menus."""
+    out = np.zeros(EXTRAS, dtype=np.float32)
+    k = 0
+    lead = next((mon for mon in state.party if mon.hp > 0), None)
+    if lead is not None:
+        out[k + min(lead.level, LEVELS - 1)] = 1.0
+        out[k + LEVELS:k + LEVELS + int(np.ceil(lead.hp_fraction * HP_STEPS))] = 1.0
+        for i, (move_id, pp) in enumerate(zip(lead.moves, lead.pp, strict=True)):
+            if move_id in MOVES:
+                move = MOVES[move_id]
+                j = k + LEVELS + HP_STEPS + i * MOVE_VALUES
+                out[j:j + MOVE_VALUES] = (1.0, min(pp / max(move.pp, 1), 1.0), float(pp == 0),
+                                          float(move.power > 0), min(move.power / 170, 1.0))
+    k += LEVELS + HP_STEPS + 4 * MOVE_VALUES
+    known = {m for mon in state.party for m in mon.moves}
+    for i, name in enumerate(HM_MOVES):
+        out[k + i] = float(MOVE_IDS[name] in known)
+    k += len(HM_MOVES)
+    out[k:k + len(MONEY_STEPS)] = state.money >= MONEY_STEPS
+    k += len(MONEY_STEPS)
+    counts = [state.item_count(ITEM_IDS[name]) for name in COUNTED_ITEMS]
+    for n in (*counts, sum(counts[:5])):                    # le dernier : tous les soins
+        out[k:k + min(n, COUNTS)] = 1.0
+        k += COUNTS
+    for item, _ in state.bag:
+        if item in ITEM_INDEX:
+            out[k + ITEM_INDEX[item]] = 1.0
+    return out
 
 
 def encode(state: GameState, prev_action: int = NOOP) -> tuple[np.ndarray, int, np.ndarray]:
@@ -79,4 +126,5 @@ def encode(state: GameState, prev_action: int = NOOP) -> tuple[np.ndarray, int, 
     k += N_ACTIONS
     if state.battle is not None:
         vec[k:k + BATTLE_SIZE] = np.clip(battle_features(state), 0.0, 1.0)
+    vec[CORE_SIZE:] = extras(state)
     return tiles, state.map_id, vec

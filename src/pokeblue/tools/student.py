@@ -20,7 +20,6 @@ def add_train_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--val-seeds", default="32-39")
     p.add_argument("--epochs", type=int, default=10)
     p.add_argument("--init", help="modèle de départ (DAgger)")
-    p.add_argument("--memory", action="store_true", help="mémoire courte (sortir des boucles)")
     p.add_argument("--out", default="runs/student/brock-bc")
 
 
@@ -30,7 +29,7 @@ def run_train(args: argparse.Namespace) -> int:
     config = StudentTrainConfig(data=args.data or ["data/student/brock"],
                                 train_seeds=parse_seeds(args.train_seeds),
                                 val_seeds=parse_seeds(args.val_seeds), epochs=args.epochs,
-                                out=args.out, init=args.init, memory=args.memory)
+                                out=args.out, init=args.init)
     print(f"modèle : {train(config)}")
     return 0
 
