@@ -40,6 +40,8 @@ def add_eval_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--stop-at", default="beat_brock")
     p.add_argument("--max-steps", type=int, default=30_000)
     p.add_argument("--temperature", type=float, default=1.0)
+    p.add_argument("--stall-steps", type=int, default=10_000,
+                   help="arrêt après N actions sans jalon nouveau")
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--out", type=Path)
 
@@ -48,7 +50,7 @@ def run_eval(args: argparse.Namespace) -> int:
     from pokeblue.student.play import PlayConfig, play
 
     config = PlayConfig(stop_at=args.stop_at, max_steps=args.max_steps,
-                        temperature=args.temperature)
+                        temperature=args.temperature, stall_steps=args.stall_steps)
     results = play(config, args.model, parse_seeds(args.seeds), args.workers)
     ok = [r for r in results if r["success"]]
     reached: dict[str, int] = {}

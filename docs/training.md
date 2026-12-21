@@ -169,6 +169,38 @@ Enseignements :
 - À vérifier : le compteur de blackouts du runner dépasse celui des K.O. (15 contre 7
   pour la baseline). Il compte probablement plusieurs fois le même blackout.
 
+## L'élève : un seul modèle qui joue toute la partie (21/12)
+
+Nouveau cap : à terme, un seul modèle appris joue tout, bouton par bouton.
+L'orchestrateur et les skills scriptés deviennent le **professeur** (`pokeblue.student`).
+
+- **Observation** (`student/obs.py`), uniquement ce que montre le jeu : les 360 tuiles de
+  l'écran, la carte, la position, le mode, l'équipe, les badges, l'argent, les objets,
+  les 507 drapeaux d'événements, l'action précédente, et en combat les 163 valeurs de
+  combat. Rien du script : ni objectif, ni chemin.
+- **Actions** : les 8 boutons, plus « attendre ». Réseau CNN sur les tuiles, plongement
+  de la carte et couches denses (~1 M de paramètres). Imitation sur la RTX 3060.
+- **Professeur** (`student-record`) : bruit DART (10 % d'actions au hasard, étiquette =
+  bouton voulu), parties sans le jalon écartées.
+- **DAgger** (`student-record --student --beta`, `scripts/student_dagger.sh`) :
+  l'élève joue une part des actions, le professeur étiquette chaque état.
+
+Jusqu'à Pierre, l'élève **joue seul**, sur 16 puis 32 parties neuves :
+
+| étape | données | Pokédex | Pierre |
+|---|---|---|---|
+| imitation (sans infos de combat) | 30 parties | 9/16 | 0/16 |
+| imitation (avec infos de combat) | 40 parties | 13/16 | 4/16 |
+| DAgger 1 (β 0,5) | + 24 | 15/16 | 1/16 |
+| DAgger 2 (β 0,25) | + 24 | 32/32 | 18/32 |
+| **DAgger 3 (β 0,1)** | + 24 | 32/32 | **25/32**, et **31/32** sans coupure à 10 000 actions |
+| DAgger 4 (β 0) | + 24 | 32/32 | 24/32 |
+
+Précision de validation à 99 %, sur des parties jamais vues et sans écart avec
+l'entraînement. Médiane de 8 470 actions jusqu'à Pierre (professeur : environ 8 000).
+Prochaines tranches : jusqu'à Ondine, puis le 4ᵉ badge. Ensuite, le renforcement pour
+dépasser le professeur.
+
 ## Comparaison des récompenses (20/12)
 
 `scripts/compare_rewards.sh` : 4 variantes × 2 graines × 75 000 décisions sur la
