@@ -33,9 +33,11 @@ class StudentTrainConfig:
     device: str = "cuda"
     only_success: bool = True
     init: str | None = None           # reprendre un modèle (DAgger)
+    memory: bool = False              # mémoire courte (student.memory) ajoutée au vecteur
 
 
-def load(dirs: list[str], seeds: list[int], only_success: bool = True) -> dict[str, np.ndarray]:
+def load(dirs: list[str], seeds: list[int], only_success: bool = True,
+         memory: bool = False) -> dict[str, np.ndarray]:
     parts: dict[str, list] = {"tiles": [], "maps": [], "vecs": [], "labels": []}
     for d in dirs:
         for seed in seeds:
@@ -46,7 +48,12 @@ def load(dirs: list[str], seeds: list[int], only_success: bool = True) -> dict[s
                 dagger = meta.get("student_actions", 0) > 0
                 if only_success and not meta.get("success", True) and not dagger:
                     continue
-                data = np.load(npz)
+                data = dict(np.load(npz))
+                if memory:
+                    from pokeblue.student.memory import memory_for_episode
+
+                    mem = memory_for_episode(data["maps"], data["vecs"].astype(np.float32))
+                    data["vecs"] = np.concatenate([data["vecs"], mem.astype(np.float16)], axis=1)
                 for k in parts:
                     parts[k].append(data[k])
     if not parts["labels"]:
@@ -91,13 +98,17 @@ def train(config: StudentTrainConfig) -> Path:
     device = config.device if th.cuda.is_available() or config.device == "cpu" else "cpu"
     out = Path(config.out)
     out.mkdir(parents=True, exist_ok=True)
-    train_data = load(config.data, config.train_seeds, config.only_success)
-    val_data = load(config.data, config.val_seeds, config.only_success)
+    train_data = load(config.data, config.train_seeds, config.only_success, config.memory)
+    val_data = load(config.data, config.val_seeds, config.only_success, config.memory)
     print(f"imitation : {len(train_data['labels'])} exemples d'entraînement, "
           f"{len(val_data['labels'])} de validation ({device})", flush=True)
-    model = StudentNet().to(device)
+    model = StudentNet(vec_size=train_data["vecs"].shape[1]).to(device)
     if config.init:
-        model.load_state_dict(th.load(config.init, map_location=device))
+        state = th.load(config.init, map_location=device)
+        if state["state.0.weight"].shape[1] == model.vec_size:
+            model.load_state_dict(state)
+        else:
+            print("modèle de départ ignoré : taille d'observation différente (mémoire)", flush=True)
     optimizer = th.optim.AdamW(model.parameters(), lr=config.learning_rate,
                                weight_decay=config.weight_decay)
     rng = np.random.default_rng(0)

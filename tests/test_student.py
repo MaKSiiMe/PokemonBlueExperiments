@@ -49,3 +49,23 @@ def test_load_splits_by_game_and_skips_failures(tmp_path):
     data = load([str(tmp_path)], [0, 1, 2])
     assert len(data["labels"]) == 5 + 7                     # la partie échouée est écartée
     assert len(load([str(tmp_path)], [0, 1, 2], only_success=False)["labels"]) == 18
+
+
+def test_memory_online_matches_recorded():
+    from pokeblue.student.memory import MEMORY_SIZE, Memory, memory_for_episode
+
+    rng = np.random.default_rng(0)
+    states = [(1, 5, 5, 4), (1, 5, 5, 0), (1, 5, 4, 0), (1, 5, 5, 1), (1, 5, 5, 8)]
+    maps, vecs, online, mem = [], [], [], Memory()
+    for map_id, x, y, prev in states:
+        s = state(map_id=map_id, x=x, y=y, party=[mon()])
+        _, m, v = encode(s, prev_action=prev)
+        maps.append(m)
+        vecs.append(v.astype(np.float16))
+        online.append(mem.update(m, x, y, prev))
+    recorded = memory_for_episode(np.asarray(maps, np.uint8), np.asarray(vecs).astype(np.float32))
+    assert recorded.shape == (5, MEMORY_SIZE)
+    assert np.array_equal(recorded, np.asarray(online))
+    assert online[1][0] > 0 and online[2][0] == 0          # immobile, puis déplacé
+    assert online[3][1] > online[2][1]                      # (5,5) revisitée
+    del rng

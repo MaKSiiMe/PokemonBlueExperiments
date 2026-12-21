@@ -19,8 +19,14 @@ from pokeblue.student.obs import N_ACTIONS, VEC_SIZE
 H, W = sym.SCREEN_HEIGHT, sym.SCREEN_WIDTH
 
 
+def vec_size_of(state_dict: dict) -> int:
+    """Taille du vecteur d'état attendue par un modèle sauvegardé (avec ou sans mémoire)."""
+    return state_dict["state.0.weight"].shape[1]
+
+
 class StudentNet(nn.Module):
-    def __init__(self, tile_dim: int = 8, map_dim: int = 16, hidden: int = 512) -> None:
+    def __init__(self, tile_dim: int = 8, map_dim: int = 16, hidden: int = 512,
+                 vec_size: int = VEC_SIZE) -> None:
         super().__init__()
         self.tile_emb = nn.Embedding(256, tile_dim)
         self.conv = nn.Sequential(
@@ -33,7 +39,8 @@ class StudentNet(nn.Module):
             conv_out = self.conv(th.zeros(1, tile_dim, H, W)).shape[1]
         self.screen = nn.Sequential(nn.Linear(conv_out, 256), nn.ReLU())
         self.map_emb = nn.Embedding(256, map_dim)
-        self.state = nn.Sequential(nn.Linear(VEC_SIZE, 256), nn.ReLU())
+        self.vec_size = vec_size
+        self.state = nn.Sequential(nn.Linear(vec_size, 256), nn.ReLU())
         self.trunk = nn.Sequential(nn.Linear(256 + map_dim + 256, hidden), nn.ReLU(),
                                    nn.Linear(hidden, 256), nn.ReLU())
         self.policy = nn.Linear(256, N_ACTIONS)

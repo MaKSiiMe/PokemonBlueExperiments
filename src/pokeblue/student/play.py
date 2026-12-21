@@ -19,7 +19,7 @@ from pokeblue.emulator.core import Emulator
 from pokeblue.knowledge.navigation import Progress
 from pokeblue.knowledge.progression import completed
 from pokeblue.state.game_state import GameState
-from pokeblue.student.obs import NOOP, encode
+from pokeblue.student.obs import NOOP, VEC_SIZE, encode
 from pokeblue.student.record import MILESTONE_CHECK_EVERY, press
 
 
@@ -38,12 +38,16 @@ class StudentPolicy:
     def __init__(self, model_path: str, temperature: float = 1.0, seed: int = 0) -> None:
         import torch as th
 
-        from pokeblue.student.model import StudentNet
+        from pokeblue.student.memory import Memory
+        from pokeblue.student.model import StudentNet, vec_size_of
 
         th.set_num_threads(1)
         self.th = th
-        self.model = StudentNet()
-        self.model.load_state_dict(th.load(model_path, map_location="cpu"))
+        weights = th.load(model_path, map_location="cpu")
+        self.model = StudentNet(vec_size=vec_size_of(weights))
+        self.model.load_state_dict(weights)
+        # Modèle entraîné avec la mémoire courte : vecteur plus long.
+        self.memory = Memory() if self.model.vec_size > VEC_SIZE else None
         self.model.eval()
         self.temperature = temperature
         self.rng = np.random.default_rng(seed)
@@ -51,6 +55,8 @@ class StudentPolicy:
     def act(self, state: GameState, prev: int) -> int:
         th = self.th
         t, m, v = encode(state, prev)
+        if self.memory is not None:
+            v = np.concatenate([v, self.memory.update(m, state.x, state.y, prev)])
         with th.no_grad():
             logits, _ = self.model(th.as_tensor(t[None]), th.as_tensor([m]), th.as_tensor(v[None]))
         logits = logits[0].numpy().astype(np.float64)
