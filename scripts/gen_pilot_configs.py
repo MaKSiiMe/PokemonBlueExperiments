@@ -54,6 +54,25 @@ def main() -> None:
     Path("configs/train/pilot-bcv.yaml").write_text(
         "# Pilote de la nuit du 21/12 : imitation politique + valeur, PPO prudent.\n"
         + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    # night-long : combinaison des pilotes (attaques révélées + imitation de la valeur),
+    # toute la banque de Ligue (équipes de 6 comprises), un peu plus d'exploration pour
+    # les changements de Pokémon que la baseline ne fait jamais, 500 000 décisions.
+    cfg = copy.deepcopy(cfg)
+    cfg["name"] = "night-long"
+    cfg.update(total_timesteps=500_000, checkpoint_every=100_000)
+    cfg["ppo"].update(learning_rate=1e-4, ent_coef=0.005)
+    cfg["bc"] = {"episodes": 1200, "epochs": 20, "workers": 6, "value": True}
+    game = cfg["env"]
+    game["revealed_moves"] = True
+    game["seeds"] = (list(range(100, 140)) + list(range(150, 190)) + list(range(200, 240))
+                     + list(range(250, 290)))
+    cfg["bench"]["every"] = 125_000
+    cfg["bench"]["suites"].append({"name": "ligue6", "bank": "data/battles/forged",
+                                   "seeds": list(range(240, 248)) + list(range(290, 298)),
+                                   "episodes": 100})
+    Path("configs/train/night-long.yaml").write_text(
+        "# Nuit du 21/12 : run long Ligue (attaques révélées, imitation de la valeur).\n"
+        + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
 if __name__ == "__main__":
