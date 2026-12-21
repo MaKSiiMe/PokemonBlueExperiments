@@ -26,7 +26,7 @@ evaluate() {
 
 step "élève avec mémoire, de zéro"
 "${PY[@]}" student-train "${data[@]}" --train-seeds "$seeds" --val-seeds "$val" --epochs 10 \
-    --memory --out $R/misty-mem 2>&1 | grep -E "^époque 10 |imitation"
+    --memory --out $R/misty-mem 2>&1 | grep -E "^époque 10 |imitation|Error"
 evaluate misty-mem
 model=$R/misty-mem/model.pt
 
