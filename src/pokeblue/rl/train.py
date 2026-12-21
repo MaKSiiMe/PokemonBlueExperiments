@@ -243,14 +243,27 @@ def train(config: TrainConfig, resume: str | None = None) -> Path:
 
 
 def _imitation(model, config: TrainConfig) -> None:
-    from pokeblue.rl.bc import collect_demos, pretrain
+    from pokeblue.rl.bc import (
+        collect_demos,
+        collect_demos_with_returns,
+        pretrain,
+        pretrain_with_value,
+    )
 
     print(f"imitation de la baseline : {config.bc.episodes} combats…", flush=True)
-    obs, masks, actions = collect_demos(config.env, config.bc)
-    stats = pretrain(model, obs, masks, actions, config.bc)
+    if config.bc.value:
+        gamma = config.ppo.get("gamma", 0.99)
+        obs, masks, actions, returns = collect_demos_with_returns(config.env, config.bc, gamma)
+        stats = pretrain_with_value(model, obs, masks, actions, returns, config.bc,
+                                    config.normalize_reward)
+        detail = f"variance de la valeur expliquée {stats['value_explained_variance']:.2f}"
+    else:
+        obs, masks, actions = collect_demos(config.env, config.bc)
+        stats = pretrain(model, obs, masks, actions, config.bc)
+        detail = f"perte {stats['loss']:.3f}"
     (config.run_dir / "bc.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     print(f"imitation : {stats['samples']} décisions, précision {stats['accuracy']:.1%}, "
-          f"perte {stats['loss']:.3f}", flush=True)
+          f"{detail}", flush=True)
 
 
 def _single(init):

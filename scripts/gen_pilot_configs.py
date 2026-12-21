@@ -45,6 +45,15 @@ def main() -> None:
     Path("configs/train/pilot-rev.yaml").write_text(
         "# Pilote de la nuit du 20-21/12 : pilot-bc + attaques adverses révélées.\n"
         + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    # pilot-bcv : imitation de la politique ET de la valeur, puis PPO prudent (le PPO
+    # standard dégradait l'imitation : 38 % → 34 % au banc de Ligue).
+    cfg = copy.deepcopy(base)
+    cfg["name"] = "pilot-bcv"
+    cfg["bc"] = {"episodes": 800, "epochs": 20, "workers": 6, "value": True}
+    cfg["ppo"].update(learning_rate=5e-5, clip_range=0.1, n_epochs=5, ent_coef=0.001)
+    Path("configs/train/pilot-bcv.yaml").write_text(
+        "# Pilote de la nuit du 21/12 : imitation politique + valeur, PPO prudent.\n"
+        + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
 if __name__ == "__main__":
