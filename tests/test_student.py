@@ -1,0 +1,49 @@
+"""L'élève (pokeblue.student) : observation, réseau, chargement des enregistrements."""
+
+import json
+
+import numpy as np
+import pytest
+from test_skills import mon, state
+
+from pokeblue.knowledge.gen1_data import EVENT_IDS
+from pokeblue.student.obs import N_ACTIONS, NOOP, TILES, VEC_SIZE, action_of, encode
+
+
+def test_action_of_buttons_and_noop():
+    assert action_of(None) == NOOP == N_ACTIONS - 1
+    assert action_of("up") == 0 and action_of("a") == 4
+
+
+def test_encode_shapes_and_event_flags():
+    flag = EVENT_IDS["EVENT_GOT_STARTER"]
+    s = state(party=[mon(hp=10, max_hp=20)], event_flags=1 << flag, badges=0b1)
+    tiles, map_id, vec = encode(s, prev_action=3)
+    assert tiles.shape == (TILES,) and tiles.dtype == np.uint8
+    assert vec.shape == (VEC_SIZE,) and vec.dtype == np.float32
+    assert vec.min() >= 0.0 and vec.max() <= 1.0
+    assert vec[-N_ACTIONS + 3] == 1.0                       # action précédente
+    assert vec.sum() > 3                                    # équipe, badge, drapeau, mode…
+
+
+def test_model_forward():
+    torch = pytest.importorskip("torch")
+    from pokeblue.student.model import StudentNet
+
+    logits, value = StudentNet()(torch.zeros(2, TILES, dtype=torch.uint8),
+                                 torch.zeros(2, dtype=torch.uint8), torch.zeros(2, VEC_SIZE))
+    assert logits.shape == (2, N_ACTIONS) and value.shape == (2,)
+
+
+def test_load_splits_by_game_and_skips_failures(tmp_path):
+    from pokeblue.student.train import load
+
+    for seed, success in ((0, True), (1, False), (2, True)):
+        n = 5 + seed
+        np.savez(tmp_path / f"seed_{seed:03d}.npz", tiles=np.zeros((n, TILES), np.uint8),
+                 maps=np.zeros(n, np.uint8), vecs=np.zeros((n, VEC_SIZE), np.float16),
+                 labels=np.full(n, NOOP, np.uint8))
+        (tmp_path / f"seed_{seed:03d}.json").write_text(json.dumps({"success": success}))
+    data = load([str(tmp_path)], [0, 1, 2])
+    assert len(data["labels"]) == 5 + 7                     # la partie échouée est écartée
+    assert len(load([str(tmp_path)], [0, 1, 2], only_success=False)["labels"]) == 18

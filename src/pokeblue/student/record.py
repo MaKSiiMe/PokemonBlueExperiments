@@ -1,0 +1,105 @@
+"""Enregistrement des parties du professeur (orchestrateur et skills scriptés).
+
+À chaque action : l'observation de l'élève (`obs.encode`) et le bouton que le
+professeur veut presser (l'étiquette). Bruit DART : avec la probabilité `noise`, c'est
+une action au hasard qui est exécutée, mais l'étiquette reste celle du professeur.
+L'élève voit ainsi comment revenir sur le bon chemin après une erreur, au lieu d'une
+seule trajectoire parfaite.
+
+Une partie s'arrête au jalon `stop_at` (réussite), au budget ou au blocage. Les
+parties qui n'atteignent pas le jalon sont gardées, marquées comme échouées : on ne les
+utilise pas pour l'imitation, pour ne pas copier les défauts du professeur.
+"""
+
+from __future__ import annotations
+
+import json
+import multiprocessing
+import random
+import time
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
+from pokeblue.knowledge.navigation import Progress
+from pokeblue.knowledge.progression import completed
+from pokeblue.orchestrator.core import Orchestrator
+from pokeblue.orchestrator.strategy import Strategy, StrategyConfig
+from pokeblue.state.game_state import GameState
+from pokeblue.student.obs import BUTTONS, N_ACTIONS, NOOP, action_of, encode
+
+MILESTONE_CHECK_EVERY = 10
+
+
+@dataclass
+class RecordConfig:
+    rom: str = "ROMs/PokemonBlue.gb"
+    start_state: str = "states/PokemonBlue.gb.state"
+    stop_at: str = "beat_brock"
+    max_steps: int = 20_000
+    max_initial_wait: int = 600
+    noise: float = 0.1
+    stall_steps: int = 8_000              # actions sans jalon nouveau : partie abandonnée
+    strategy: StrategyConfig = field(default_factory=StrategyConfig)
+
+
+def press(emu: Emulator, action: int) -> None:
+    if action == NOOP:
+        emu.tick(TICKS_PER_ACTION)
+    else:
+        emu.act(BUTTONS[action])
+
+
+def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
+    rng = random.Random(seed)
+    wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
+    tiles, maps, vecs, labels = [], [], [], []
+    milestones: dict[str, int] = {}
+    t0 = time.perf_counter()
+    with Emulator(config.rom) as emu:
+        emu.load_state(config.start_state)
+        emu.tick(wait)
+        orch = Orchestrator(Strategy(config.strategy), seed=seed)
+        prev = NOOP
+        step = 0
+        for step in range(config.max_steps):
+            state = GameState.from_memory(emu.snapshot())
+            if step % MILESTONE_CHECK_EVERY == 0:
+                for m in completed(Progress.from_state(state)):
+                    milestones.setdefault(m.id, step)
+                if config.stop_at in milestones:
+                    break
+                if step - max(milestones.values(), default=0) > config.stall_steps:
+                    break
+            label = action_of(orch.step(state))
+            t, m, v = encode(state, prev)
+            tiles.append(t)
+            maps.append(m)
+            vecs.append(v)
+            labels.append(label)
+            executed = rng.randrange(N_ACTIONS) if rng.random() < config.noise else label
+            press(emu, executed)
+            prev = executed
+    meta = {"seed": seed, "steps": step, "success": config.stop_at in milestones,
+            "milestones": milestones, "wall_time": round(time.perf_counter() - t0, 1),
+            "config": {k: v for k, v in asdict(config).items() if k != "strategy"}}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out_dir / f"seed_{seed:03d}.npz", tiles=np.asarray(tiles, np.uint8),
+                        maps=np.asarray(maps, np.uint8), vecs=np.asarray(vecs, np.float16),
+                        labels=np.asarray(labels, np.uint8))
+    (out_dir / f"seed_{seed:03d}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
+def _one(args) -> dict:
+    config, seed, out_dir = args
+    return record_episode(config, seed, Path(out_dir))
+
+
+def record(config: RecordConfig, seeds: list[int], out_dir: str | Path, workers: int = 6) -> list[dict]:
+    ctx = multiprocessing.get_context("forkserver")
+    with ProcessPoolExecutor(max_workers=max(1, workers), mp_context=ctx) as pool:
+        return list(pool.map(_one, [(config, s, str(out_dir)) for s in seeds]))

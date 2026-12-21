@@ -9,6 +9,8 @@
     pokeblue train         entraîne un skill (MaskablePPO), checkpoints et TensorBoard
     pokeblue forge-battles banque de combats de fin de jeu (arènes 5-8, Conseil 4, Champion)
     pokeblue battle-bench  compare politiques de combat scriptée et apprise
+    pokeblue student-record  parties du professeur enregistrées pour l'élève (modèle unique)
+    pokeblue student-train / student-eval  imitation de l'élève, parties jouées seul
     pokeblue league-bench  Conseil 4 enchaîné (PV, PP et objets conservés d'un combat à l'autre)
 """
 
@@ -27,6 +29,8 @@ from pokeblue.tools import (
     make_states,
     overlay,
     play,
+    student,
+    student_record,
     train,
 )
 
@@ -40,6 +44,9 @@ COMMANDS = {
     "train": (train, "entraîne un skill appris (MaskablePPO)"),
     "forge-battles": (forge_battles, "banque de combats de fin de jeu (arènes 5-8, Ligue)"),
     "league-bench": (league_bench, "Conseil 4 enchaîné, PV/PP/objets conservés"),
+    "student-record": (student_record, "parties du professeur enregistrées pour l'élève"),
+    "student-train": (student.train, "imitation de l'élève (GPU)"),
+    "student-eval": (student.evaluate, "l'élève joue seul de nouvelles parties"),
     "battle-bench": (battle_bench, "compare des politiques de combat sur des départs de test"),
 }
 
