@@ -15,9 +15,13 @@ from pathlib import Path
 
 import numpy as np
 
-from pokeblue.student.obs import BUTTONS, N_ACTIONS
+from pokeblue.state.mode_detector import Mode
+from pokeblue.student.obs import BUTTONS, MODES, N_ACTIONS, NOOP
 
 ACTION_NAMES = (*BUTTONS, "noop")
+# Colonnes de `vec` (obs.encode) : x, y, 4 orientations, puis le mode et l'état scripté.
+OVERWORLD_COLUMN = 6 + MODES.index(Mode.OVERWORLD)
+SCRIPTED_COLUMN = 6 + len(MODES)
 
 
 @dataclass
@@ -52,6 +56,21 @@ def episode_files(dirs: list[str], seeds: list[int], only_success: bool = True) 
     return files
 
 
+def usable(npz: Path, data: dict[str, np.ndarray]) -> np.ndarray:
+    """Exemples à apprendre. Les marches au hasard du professeur sont écartées. Dans les
+    parties DAgger d'avant le 21/12 au soir, le professeur ignorait le bouton joué et
+    répondait « attendre » au milieu d'un chemin (jusqu'à 21 % des états libres, 2 %
+    normalement) : on y écarte ces étiquettes."""
+    if "valid" in data:
+        return data["valid"]
+    meta = json.loads(npz.with_suffix(".json").read_text(encoding="utf-8"))
+    keep = np.ones(len(data["labels"]), dtype=bool)
+    if meta.get("student_actions", 0) > 0:
+        free = (data["vecs"][:, OVERWORLD_COLUMN] == 1) & (data["vecs"][:, SCRIPTED_COLUMN] == 0)
+        keep &= ~(free & (data["labels"] == NOOP))
+    return keep
+
+
 def load_files(files: list[Path], memory: bool = False) -> dict[str, np.ndarray]:
     parts: dict[str, list] = {"tiles": [], "maps": [], "vecs": [], "labels": []}
     for npz in files:
@@ -61,8 +80,9 @@ def load_files(files: list[Path], memory: bool = False) -> dict[str, np.ndarray]
 
             mem = memory_for_episode(data["maps"], data["vecs"].astype(np.float32))
             data["vecs"] = np.concatenate([data["vecs"], mem.astype(np.float16)], axis=1)
+        keep = usable(npz, data)
         for k in parts:
-            parts[k].append(data[k])
+            parts[k].append(data[k][keep])
     if not parts["labels"]:
         raise ValueError("aucun enregistrement")
     return {k: np.concatenate(v) for k, v in parts.items()}

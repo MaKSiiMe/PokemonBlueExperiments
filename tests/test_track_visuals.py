@@ -1,0 +1,92 @@
+"""Suivi MLflow (`pokeblue track`) et figures (`pokeblue visuals`), sans serveur ni ROM."""
+
+import json
+
+import pytest
+
+from pokeblue.tools import track, visuals
+from pokeblue.tools.track import Record, game_metrics
+
+
+def test_game_metrics_rate_and_median():
+    games = [{"milestones": {"get_starter": 200, "beat_brock": 8000}},
+             {"milestones": {"get_starter": 220}}]
+    metrics = {k: v for k, v, _ in game_metrics(games, "seul") if k != "seul/progression"}
+    assert metrics["seul/parties"] == 2
+    assert metrics["seul/get_starter"] == 1.0 and metrics["seul/beat_brock"] == 0.5
+    assert metrics["seul_actions/get_starter"] == 210
+    assert "seul/beat_misty" not in metrics                  # jamais atteint : pas de médiane
+
+
+def test_digest_follows_content_and_files(tmp_path):
+    figure = tmp_path / "f.png"
+    figure.write_bytes(b"a")
+    record = Record("x", "run", metrics=[("m", 1.0, 0)], artifacts=[figure])
+    before = record.digest()
+    assert record.digest() == before
+    figure.write_bytes(b"b")
+    assert record.digest() != before
+
+
+def test_publish_skips_unchanged_and_replaces_changed(tmp_path, monkeypatch):
+    """Relancer l'envoi ne crée pas de doublon ; un run modifié remplace l'ancien."""
+    runs, deleted = {}, []
+
+    class Fake(track.Mlflow):
+        def experiment(self, name):
+            return name
+
+        def published(self, experiment_id):
+            return {n: v for n, v in runs.items()}
+
+        def publish(self, experiment_id, record):
+            runs[record.name] = (f"id{len(deleted)}", record.digest())
+            return runs[record.name][0]
+
+        def call(self, method, path, body=None, **query):
+            deleted.append(body["run_id"])
+            return {}
+
+    folder = tmp_path / "runs/student/essai"
+    folder.mkdir(parents=True)
+
+    def write(accuracy):
+        part = {"accuracy": accuracy, "loss": 0.1}
+        (folder / "metrics.json").write_text(json.dumps({
+            "config": {"data": ["data/student/a"], "train_seeds": [0, 1], "epochs": 1},
+            "history": [{"epoch": 1, "train": part, "val": part}]}))
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(track, "Mlflow", Fake)
+    import argparse
+    args = argparse.Namespace(uri="http://x", only=None, artifact=[], dry_run=False)
+    write(0.9)
+    track.run(args)
+    track.run(args)
+    assert list(runs) == ["essai"] and deleted == []
+    write(0.95)
+    track.run(args)
+    assert deleted == ["id0"]
+
+
+def test_track_needs_a_server(tmp_path, monkeypatch):
+    import argparse
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit):
+        track.run(argparse.Namespace(uri=None, only=None, artifact=[], dry_run=False))
+
+
+def test_world_layout_is_consistent():
+    """Chaque connexion, dans les deux sens, donne la même position relative."""
+    from pokeblue.knowledge.maps import load_map
+
+    layout = visuals.world_layout()
+    assert layout["PALLET_TOWN"] == (0, 0) and layout["VIRIDIAN_CITY"][1] < 0
+    for name in ("ROUTE_1", "VIRIDIAN_CITY", "ROUTE_2", "PEWTER_CITY", "ROUTE_3", "CERULEAN_CITY"):
+        data, (x, y) = load_map(name), layout[name]
+        for c in data.connections:
+            ox, oy = layout[c.map]
+            if c.direction in ("north", "south"):
+                assert ox == x + 2 * c.offset, (name, c.map)
+            else:
+                assert oy == y + 2 * c.offset, (name, c.map)

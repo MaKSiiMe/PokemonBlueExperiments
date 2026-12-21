@@ -11,6 +11,11 @@ DAgger : avec `student` (modèle de l'élève), c'est l'élève qui joue avec la
 apprend ainsi ce qu'il faut faire dans les situations où l'élève se met lui-même, la
 cause principale de la dérive d'un imitateur.
 
+Le professeur est informé du bouton réellement joué (`Orchestrator.executed`), et ses
+marches au hasard sont marquées non valides. Secours : quand l'élève tourne en rond
+(`RESCUE_VISITS` passages sur une case en `RESCUE_WINDOW` actions), le professeur joue
+`RESCUE_STEPS` actions, ce qui montre la sortie au lieu de répéter la même impasse.
+
 Une partie s'arrête au jalon `stop_at` (réussite), au budget ou au blocage. Les
 parties qui n'atteignent pas le jalon sont gardées, marquées comme échouées : on ne les
 utilise pas pour l'imitation, pour ne pas copier les défauts du professeur.
@@ -22,6 +27,7 @@ import json
 import multiprocessing
 import random
 import time
+from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -37,6 +43,9 @@ from pokeblue.state.game_state import GameState
 from pokeblue.student.obs import BUTTONS, N_ACTIONS, NOOP, action_of, encode
 
 MILESTONE_CHECK_EVERY = 10
+RESCUE_WINDOW = 600
+RESCUE_VISITS = 150
+RESCUE_STEPS = 80
 
 
 @dataclass
@@ -63,7 +72,9 @@ def press(emu: Emulator, action: int) -> None:
 def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
     rng = random.Random(seed)
     wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
-    tiles, maps, vecs, labels = [], [], [], []
+    tiles, maps, vecs, labels, valid = [], [], [], [], []
+    recent: deque = deque(maxlen=RESCUE_WINDOW)
+    rescue = rescues = 0
     milestones: dict[str, int] = {}
     t0 = time.perf_counter()
     with Emulator(config.rom) as emu:
@@ -92,23 +103,34 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
             maps.append(m)
             vecs.append(v)
             labels.append(label)
-            if student is not None and rng.random() >= config.beta:
+            valid.append(not orch.wandering)
+            free = state.battle is None and not state.scripted
+            recent.append((state.map_id, state.x, state.y) if free else None)
+            if student is not None and rescue == 0 and free and step % 20 == 0 \
+                    and recent.count(recent[-1]) >= RESCUE_VISITS:
+                rescue, rescues = RESCUE_STEPS, rescues + 1
+                recent.clear()
+            if rescue > 0:
+                rescue -= 1
+                executed = label
+            elif student is not None and rng.random() >= config.beta:
                 executed = student.act(state, prev)
                 student_actions += 1
             elif rng.random() < config.noise:
                 executed = rng.randrange(N_ACTIONS)
             else:
                 executed = label
+            orch.executed(None if executed == NOOP else BUTTONS[executed])
             press(emu, executed)
             prev = executed
     meta = {"seed": seed, "steps": step, "success": config.stop_at in milestones,
-            "student_actions": student_actions,
+            "student_actions": student_actions, "rescues": rescues, "teacher_informed": True,
             "milestones": milestones, "wall_time": round(time.perf_counter() - t0, 1),
             "config": {k: v for k, v in asdict(config).items() if k != "strategy"}}
     out_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out_dir / f"seed_{seed:03d}.npz", tiles=np.asarray(tiles, np.uint8),
                         maps=np.asarray(maps, np.uint8), vecs=np.asarray(vecs, np.float16),
-                        labels=np.asarray(labels, np.uint8))
+                        labels=np.asarray(labels, np.uint8), valid=np.asarray(valid, bool))
     (out_dir / f"seed_{seed:03d}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 

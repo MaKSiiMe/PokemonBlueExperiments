@@ -42,3 +42,6 @@ stage*.md
 # --- BANQUES DE DÉPARTS ET ENTRAÎNEMENTS (pokeblue.rl) ---
 data/battles/
 data/student/
+
+# Vidéos et figures (images du jeu)
+figures/

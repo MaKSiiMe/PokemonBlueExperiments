@@ -69,3 +69,41 @@ def test_memory_online_matches_recorded():
     assert online[1][0] > 0 and online[2][0] == 0          # immobile, puis déplacé
     assert online[3][1] > online[2][1]                      # (5,5) revisitée
     del rng
+
+
+def test_teacher_is_told_which_button_was_really_pressed():
+    """DAgger : l'élève tient la manette ; le professeur ne doit pas se croire bloqué."""
+    from pokeblue.orchestrator.core import Orchestrator
+    from pokeblue.skills.navigation import NavigationSkill
+
+    orch = Orchestrator()
+    orch.executed("up")                                     # aucun skill actif
+    orch.active = NavigationSkill()
+    orch.executed("up")                                     # skill pas encore démarré
+    orch.active.last_button = "left"
+    orch.executed("left")
+    assert orch.active.last_button == "left"                # son bouton a été joué
+    orch.executed("up")
+    assert orch.active.last_button is None                  # un autre : pas un blocage
+
+
+def test_usable_drops_wandering_and_old_dagger_waits(tmp_path):
+    from pokeblue.student.train import OVERWORLD_COLUMN, SCRIPTED_COLUMN, usable
+
+    vecs = np.zeros((3, VEC_SIZE), np.float16)
+    vecs[:, OVERWORLD_COLUMN] = 1
+    vecs[2, SCRIPTED_COLUMN] = 1                            # scène scriptée : attendre est juste
+    data = {"vecs": vecs, "labels": np.array([NOOP, 0, NOOP], np.uint8)}
+    npz = tmp_path / "seed_000.npz"
+    for student_actions, expected in ((0, [True, True, True]), (9, [False, True, True])):
+        npz.with_suffix(".json").write_text(json.dumps({"student_actions": student_actions}))
+        assert usable(npz, data).tolist() == expected
+    data["valid"] = np.array([True, False, True])
+    assert usable(npz, data).tolist() == [True, False, True]
+
+
+def test_scripted_and_overworld_columns_match_encode():
+    from pokeblue.student.train import OVERWORLD_COLUMN, SCRIPTED_COLUMN
+
+    free, held = encode(state())[2], encode(state(joy_ignore=0xFF))[2]
+    assert free[OVERWORLD_COLUMN] == 1 and free[SCRIPTED_COLUMN] == 0 and held[SCRIPTED_COLUMN] == 1

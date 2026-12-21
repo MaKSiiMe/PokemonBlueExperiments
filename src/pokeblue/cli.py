@@ -10,6 +10,8 @@
     pokeblue forge-battles banque de combats de fin de jeu (arènes 5-8, Conseil 4, Champion)
     pokeblue battle-bench  compare politiques de combat scriptée et apprise
     pokeblue student-record  parties du professeur enregistrées pour l'élève (modèle unique)
+    pokeblue visuals       vidéo et figures : professeur et élève comparés
+    pokeblue track         envoie runs, évaluations et figures dans MLflow
     pokeblue student-train / student-eval  imitation de l'élève, parties jouées seul
     pokeblue league-bench  Conseil 4 enchaîné (PV, PP et objets conservés d'un combat à l'autre)
 """
@@ -31,7 +33,9 @@ from pokeblue.tools import (
     play,
     student,
     student_record,
+    track,
     train,
+    visuals,
 )
 
 COMMANDS = {
@@ -47,6 +51,8 @@ COMMANDS = {
     "student-record": (student_record, "parties du professeur enregistrées pour l'élève"),
     "student-train": (student.train, "imitation de l'élève (GPU)"),
     "student-eval": (student.evaluate, "l'élève joue seul de nouvelles parties"),
+    "track": (track, "envoie les runs et les évaluations dans MLflow"),
+    "visuals": (visuals, "vidéo et figures : professeur et élève comparés"),
     "battle-bench": (battle_bench, "compare des politiques de combat sur des départs de test"),
 }
 

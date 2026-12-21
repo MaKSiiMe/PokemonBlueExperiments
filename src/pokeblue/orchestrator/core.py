@@ -175,6 +175,20 @@ class Orchestrator:
             self.battle.start(self.strategy.battle_goal(state), state)
         return button
 
+    def executed(self, button: Button | None) -> None:
+        """Bouton réellement joué, quand un autre que l'orchestrateur tient la manette
+        (DAgger, bruit). Sans cela, la navigation croit son appui sans effet, déclare la
+        case suivante bloquée et finit par ne plus trouver de chemin."""
+        for skill in (self.active, self.sub):
+            nav = getattr(skill, "nav", skill)
+            if isinstance(nav, NavigationSkill) and getattr(nav, "last_button", None) != button:
+                nav.last_button = None
+
+    @property
+    def wandering(self) -> bool:
+        """Marche au hasard en cours : ses boutons ne sont pas des consignes."""
+        return self.active_goal is not None and self.active_goal.kind == "wander"
+
     # ── Décisions ─────────────────────────────────────────────────────────────
 
     def _decide(self, state: GameState) -> None:
