@@ -50,12 +50,14 @@ def parse_seeds(text: str) -> list[int]:
     return out
 
 
-def random_team(rng: random.Random, boss_level: int) -> list[ForgedMon]:
-    size = rng.choice((1, 2, 2, 3, 3, 4))
+def random_team(rng: random.Random, boss_level: int, size: int | None = None,
+                level_bonus: int = 0) -> list[ForgedMon]:
+    size = size or rng.choice((1, 2, 2, 3, 3, 4))
     species = [rng.choice(LEADS)] + rng.sample(EXTRAS, size - 1)
     team = []
     for i, name in enumerate(species):
-        level = max(5, min(100, boss_level + rng.randint(-6, 4) - (3 if i else 0)))
+        level = boss_level + level_bonus + rng.randint(-6, 4) - (3 if i else 0)
+        level = max(5, min(100, level))
         team.append(ForgedMon(name, level, stat_exp=rng.randint(0, 25_000)))
     return team
 
@@ -91,7 +93,8 @@ def overworld_states(bank: Path, limit: int = 40) -> list[bytes]:
 
 
 def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out: Path,
-               bosses: list = BOSSES, fatigue: bool = False) -> int:
+               bosses: list = BOSSES, fatigue: bool = False, team_size: int | None = None,
+               level_bonus: int = 0) -> int:
     rng = random.Random(seed)
     folder = out / f"seed_{seed:03d}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -105,7 +108,7 @@ def forge_seed(emu: Emulator, seed: int, starts: list[bytes], per_boss: int, out
                 s = GameState.from_memory(emu.snapshot())
                 if detect_mode(s) is Mode.OVERWORLD and not s.scripted and s.battle is None:
                     break
-            team = random_team(rng, boss_level)
+            team = random_team(rng, boss_level, team_size, level_bonus)
             write_party(emu, team, seed=rng.randrange(1 << 30))
             if fatigue:
                 apply_fatigue(emu, rng)
@@ -137,6 +140,8 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
                    help="banque dont on prend les sauvegardes d'overworld (events/)")
     p.add_argument("--rom", default="ROMs/PokemonBlue.gb")
     p.add_argument("--league-only", action="store_true", help="Conseil 4 et Champion seulement")
+    p.add_argument("--team-size", type=int, help="Pokémon par équipe (défaut : 1 à 4)")
+    p.add_argument("--level-bonus", type=int, default=0, help="niveaux ajoutés à l'équipe")
     p.add_argument("--fatigue", action="store_true",
                    help="équipe entamée (PV, PP, K.O., sac variable) comme en cours de Ligue")
     p.add_argument("--out", type=Path, default=Path("data/battles/forged"))
@@ -148,6 +153,7 @@ def run(args: argparse.Namespace) -> int:
     with Emulator(args.rom) as emu:
         for seed in parse_seeds(args.seeds):
             total += forge_seed(emu, seed, starts, args.per_boss, args.out,
-                                LEAGUE if args.league_only else BOSSES, args.fatigue)
+                                LEAGUE if args.league_only else BOSSES, args.fatigue,
+                                args.team_size, args.level_bonus)
     print(f"{total} combats forgés → {args.out} ({args.per_boss} par dresseur et par lot)")
     return 0

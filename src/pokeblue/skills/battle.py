@@ -127,6 +127,12 @@ class BattlePolicy:
                forced_switch: bool) -> int | None:
         raise NotImplementedError
 
+    def start_battle(self) -> None:
+        """Début d'un combat (mémoire d'une politique apprise remise à zéro)."""
+
+    def observe(self, state: GameState) -> None:
+        """Chaque état du combat, décision ou non (ex. attaques adverses révélées)."""
+
 
 class ScriptedBattlePolicy(BattlePolicy):
     """Règles de la baseline (voir le docstring du module)."""
@@ -174,6 +180,7 @@ class BattleSkill(BaseSkill):
         self.played = False              # animation de combat vue depuis la décision
         self.decided_at = 0
         self.decisions = 0               # points de décision rencontrés
+        self.policy.start_battle()
 
     # ── Décision ──────────────────────────────────────────────────────────────
 
@@ -198,6 +205,7 @@ class BattleSkill(BaseSkill):
         return self.decision
 
     def _act(self, state: GameState) -> Button | None:
+        self.policy.observe(state)
         mode = detect_mode(state)
         if mode is Mode.TRANSITION:
             return None

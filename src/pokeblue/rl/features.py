@@ -105,3 +105,83 @@ def encode(state: GameState, forced_switch: bool = False, flee_wild: bool = Fals
     obs = np.asarray(values, dtype=np.float32)
     assert obs.shape == (OBS_SIZE,), obs.shape
     return obs
+
+
+# ── Attaques adverses révélées (option) ───────────────────────────────────────
+
+REVEALED_SLOTS = 4
+REVEALED_SIZE = REVEALED_SLOTS * 5
+
+
+def _move_key(name: str) -> str:
+    """Nom comparable entre constante pokered et texte affiché (DOUBLE_EDGE / DOUBLE-EDGE,
+    PSYCHIC_M / PSYCHIC)."""
+    return "".join(c for c in name.removesuffix("_M") if c.isalnum())
+
+
+MOVE_BY_KEY = {_move_key(m.name): mid for mid, m in MOVES.items()}
+
+
+class RevealedMoves:
+    """Attaques que l'adversaire a utilisées sous nos yeux, par Pokémon adverse.
+
+    Seule source : le texte affiché « Enemy <POKéMON> used <ATTAQUE>! » (jamais les
+    attaques présentes en RAM, que le joueur ne voit pas) ; même règle de « joueur
+    informé » que le reste de l'observation."""
+
+    # Mimique et Métronome annoncent ensuite l'attaque copiée ou tirée au sort, qui n'est
+    # pas dans le jeu d'attaques de l'adversaire : l'annonce suivante est ignorée.
+    PROXY_MOVES = frozenset(MOVE_BY_KEY[k] for k in ("MIRRORMOVE", "METRONOME"))
+
+    def __init__(self) -> None:
+        self.seen: dict[tuple[int, int], list[int]] = {}
+        self.last_text = ""
+        self.skip_next = False
+
+    def observe(self, state: GameState) -> None:
+        battle = state.battle
+        if battle is None:
+            return
+        from pokeblue.skills.menu_reader import screen_text
+        from pokeblue.state.screen import Screen
+
+        text = screen_text(Screen(state.tilemap))
+        start = text.find("Enemy ")
+        used = text.find("used ", start) if start >= 0 else -1   # « │used » : collé au cadre
+        end = text.find("!", used) if used >= 0 else -1
+        if end < 0:
+            return
+        announce = text[start:end]
+        if announce == self.last_text:          # même message, image suivante
+            return
+        self.last_text = announce
+        move = MOVE_BY_KEY.get(_move_key(text[used + 5:end]))
+        if move is None:
+            return
+        if self.skip_next:
+            self.skip_next = False
+            return
+        self.skip_next = move in self.PROXY_MOVES
+        key = (battle.enemy.species, battle.enemy.level)
+        moves = self.seen.setdefault(key, [])
+        if move not in moves and len(moves) < REVEALED_SLOTS:
+            moves.append(move)
+
+    def features(self, state: GameState) -> list[float]:
+        battle = state.battle
+        out: list[float] = []
+        moves = self.seen.get((battle.enemy.species, battle.enemy.level), []) if battle else []
+        for i in range(REVEALED_SLOTS):
+            if i >= len(moves):
+                out += [0.0] * 5
+                continue
+            move = MOVES[moves[i]]
+            out += [1.0, type_multiplier(move.type, battle.player.types) / 4, move.power / MAX_POWER,
+                    float(move.type in battle.enemy.types), float(is_special_type(move.type))]
+        return out
+
+
+def encode_with_revealed(state: GameState, forced_switch: bool, flee_wild: bool,
+                         revealed: RevealedMoves) -> np.ndarray:
+    return np.concatenate([encode(state, forced_switch, flee_wild),
+                           np.asarray(revealed.features(state), dtype=np.float32)])

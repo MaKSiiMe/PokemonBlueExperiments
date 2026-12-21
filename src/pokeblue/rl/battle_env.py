@@ -27,7 +27,13 @@ import numpy as np
 from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
 from pokeblue.knowledge.gen1_data import ITEM_IDS
 from pokeblue.rl.bank import BankEntry, BattleBank
-from pokeblue.rl.features import OBS_SIZE, encode
+from pokeblue.rl.features import (
+    OBS_SIZE,
+    REVEALED_SIZE,
+    RevealedMoves,
+    encode,
+    encode_with_revealed,
+)
 from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import HEALING_ITEMS, N_ACTIONS, BattlePolicy, BattleSkill
 from pokeblue.state import ram_symbols as sym
@@ -94,6 +100,7 @@ class BattleEnvConfig:
     flee_prob: float = 0.3                  # part des épisodes où la fuite est demandée
     max_actions: int = 4000                 # actions émulateur par combat (troncature)
     fast_options: bool = True               # animations coupées, texte rapide (vitesse)
+    revealed_moves: bool = False            # observation : attaques adverses déjà vues
     reward: RewardConfig = field(default_factory=RewardConfig)
 
     @classmethod
@@ -112,7 +119,9 @@ class BattleEnv(gym.Env):
                  bank: BattleBank | None = None) -> None:
         super().__init__()
         self.config = config or BattleEnvConfig()
-        self.observation_space = gym.spaces.Box(-1.0, 2.0, (OBS_SIZE,), dtype=np.float32)
+        size = OBS_SIZE + (REVEALED_SIZE if self.config.revealed_moves else 0)
+        self.observation_space = gym.spaces.Box(-1.0, 2.0, (size,), dtype=np.float32)
+        self.revealed = RevealedMoves()
         self.action_space = gym.spaces.Discrete(N_ACTIONS)
         self.bank = bank or BattleBank.load(self.config.bank, self.config.seeds, self.config.kinds,
                                            self.config.badges)
@@ -151,6 +160,7 @@ class BattleEnv(gym.Env):
             self.actions, self.decisions, self.outcome = 0, 0, None
             self._lost = False
             self.last_battle: GameState | None = None
+            self.revealed = RevealedMoves()
             self.items_used = 0
             self.pending = 0.0
             if self._advance() and self.outcome is None:
@@ -207,6 +217,8 @@ class BattleEnv(gym.Env):
         while self.actions < self.config.max_actions:
             state = self._read()
             self.state = state
+            if self.config.revealed_moves:
+                self.revealed.observe(state)
             if state.battle is not None:
                 if self.last_battle is not None:
                     self.pending += self._transition_reward(self.last_battle, state)
@@ -276,6 +288,9 @@ class BattleEnv(gym.Env):
         return r.escape_when_asked if self.flee_asked else r.escape
 
     def _obs(self) -> np.ndarray:
+        if self.config.revealed_moves:
+            return encode_with_revealed(self.state, self.forced_switch, self.flee_asked,
+                                        self.revealed)
         return encode(self.state, self.forced_switch, self.flee_asked)
 
     def _info(self) -> dict:

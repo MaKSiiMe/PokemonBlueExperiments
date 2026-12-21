@@ -43,6 +43,7 @@ class LeagueConfig:
     rom: str = "ROMs/PokemonBlue.gb"
     source: str = "data/battles/baseline"     # sauvegardes d'overworld (events/)
     team_level: int = 60                      # niveau de référence de l'équipe forgée
+    team_size: int | None = None              # None : 1 à 4 Pokémon tirés au hasard
     bag: dict[str, int] = field(default_factory=lambda: {"HYPER_POTION": 5, "SUPER_POTION": 5})
     bank_dir: str | None = None               # départs de fin de Ligue (équipe entamée)
 
@@ -98,7 +99,7 @@ def run_gauntlet(config: LeagueConfig, policy, seed: int, starts: list[bytes]) -
         emu.load_state(rng.choice(starts))
         if _to_overworld(emu) is None:
             return {"seed": seed, "error": "départ sans overworld"}
-        team = random_team(rng, config.team_level)
+        team = random_team(rng, config.team_level, config.team_size)
         write_party(emu, team, seed=rng.randrange(1 << 30))
         write_bytes(emu, bag_bytes(config.bag))
         start = _read(emu)

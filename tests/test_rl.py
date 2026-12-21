@@ -191,3 +191,22 @@ def test_bank_load_several_roots(tmp_path):
     bank = BattleBank.load([tmp_path / "a", str(tmp_path / "b")])
     assert sorted(e.seed for e in bank.entries) == [0, 100]
     assert [e.seed for e in BattleBank.load([tmp_path / "a", tmp_path / "b"], seeds=[100]).entries] == [100]
+
+
+def test_revealed_moves_reads_enemy_announcements_and_skips_mirror_move():
+    from pokeblue.knowledge.gen1_data import MOVE_IDS
+    from pokeblue.rl.features import REVEALED_SIZE, RevealedMoves
+
+    def shown(*lines):
+        return battle_state(tilemap=screen(*box(0, 12, list(lines), 18)))
+
+    rev = RevealedMoves()
+    rev.observe(shown("", "Enemy PIDGEY", "", "used NIGHT SHADE!"))
+    rev.observe(shown("", "Enemy PIDGEY", "", "used NIGHT SHADE!"))    # image suivante
+    rev.observe(shown("", "BULBASAUR", "", "used TACKLE!"))            # notre attaque
+    rev.observe(shown("", "Enemy PIDGEY", "", "used MIRROR MOVE!"))
+    rev.observe(shown("", "Enemy PIDGEY", "", "used DOUBLE-EDGE!"))    # copiée : ignorée
+    key = next(iter(rev.seen))
+    assert rev.seen[key] == [MOVE_IDS["NIGHT_SHADE"], MOVE_IDS["MIRROR_MOVE"]]
+    feats = rev.features(shown(""))
+    assert len(feats) == REVEALED_SIZE and feats[0] == 1.0 and feats[5] == 1.0 and feats[10] == 0.0
