@@ -227,6 +227,36 @@ L'élève joue seul de l'écran titre jusqu'à Ondine. Évaluation sur les grain
   (« copycat »). La précision de validation ne prédit donc pas la qualité du jeu ;
   seules les parties jouées comptent.
 
+### Tranche Major Bob et observation en paliers (21/12 au soir)
+
+- **DAgger corrigé.** Le professeur ignorait le bouton joué par l'élève : sa navigation
+  se croyait bloquée et répondait « attendre » (21,5 % des états libres au pire). Corrigé,
+  mais le plafond n'a pas bougé : Ondine 27/32 sur parties vierges.
+- **Cause du plafond : l'observation.** Sur les sauvegardes bloquées, à 1 000 ¥ l'élève
+  repart s'entraîner, à 2 600 ¥ il va acheter, à 1 465 ¥ il hésite sans fin (seuil du
+  professeur : 1 500 ¥). Même chose pour 2 ou 3 Potions, et les PP hors combat
+  manquaient. D'où `obs.EXTRAS`, les valeurs en paliers ; les parties sont rejouées pour
+  recalculer l'observation (`student-reencode`, écran vérifié à chaque pas).
+- **Résultats jusqu'à Major Bob** (élève seul, graines 600-631) :
+
+| modèle | Ondine | Passe Bateau | Coupe | Major Bob |
+|---|---|---|---|---|
+| professeur (10 % de bruit) | 40/40 | 40/40 | 40/40 | 40/40 |
+| imitation | 29/32 | 13/32 | 9/32 | 7/32 |
+| DAgger 1 (β 0,5) | 31/32 | 22/32 | 16/32 | **16/32** |
+| DAgger 2 (β 0) | 19/32 | 11/32 | 4/32 | 3/32 |
+| DAgger 3 (β 0) | 30/32 | 30/32 | 13/32 | 13/32 |
+| DAgger 3, parties vierges | 29/32 | 29/32 | 14/32 | 13/32 |
+
+- DAgger a réglé le blocage d'Azuria comme prévu : avant le Passe Bateau, l'élève allait
+  vers un passage qui n'ouvre qu'après (13 puis 30/32 obtiennent le Passe Bateau).
+- **DAgger est instable** (DAgger 2 : 3/32, avec un recul jusqu'à Pierre). Les tours où
+  l'élève joue seul apportent de longues séquences répétées sur ses impasses, et le
+  modèle est réentraîné par-dessus le précédent. Pistes : dédoublonner les états
+  répétés, réentraîner de zéro sur toutes les données à chaque tour, garder le meilleur
+  modèle à l'évaluation.
+- Nouveau blocage : entre la Rocket d'Azuria et le rival de l'Océane (15/32).
+
 ## Comparaison des récompenses (20/12)
 
 `scripts/compare_rewards.sh` : 4 variantes × 2 graines × 75 000 décisions sur la
