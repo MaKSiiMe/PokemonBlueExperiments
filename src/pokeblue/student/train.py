@@ -34,31 +34,56 @@ class StudentTrainConfig:
     only_success: bool = True
     init: str | None = None           # reprendre un modèle (DAgger)
     memory: bool = False              # mémoire courte (student.memory) ajoutée au vecteur
+    files_per_chunk: int = 40         # parties chargées à la fois (mémoire vive bornée)
 
 
-def load(dirs: list[str], seeds: list[int], only_success: bool = True,
-         memory: bool = False) -> dict[str, np.ndarray]:
-    parts: dict[str, list] = {"tiles": [], "maps": [], "vecs": [], "labels": []}
+def episode_files(dirs: list[str], seeds: list[int], only_success: bool = True) -> list[Path]:
+    """Enregistrements retenus. Les parties DAgger (étiquettes du professeur sur les
+    états de l'élève) sont gardées même si l'élève n'a pas atteint le jalon."""
+    files = []
     for d in dirs:
         for seed in seeds:
             for npz in sorted(Path(d).glob(f"seed_{seed:03d}*.npz")):
                 meta = json.loads(npz.with_suffix(".json").read_text(encoding="utf-8"))
-                # Parties DAgger : étiquettes du professeur sur les états de l'élève, utiles
-                # même si l'élève n'a pas atteint le jalon.
                 dagger = meta.get("student_actions", 0) > 0
                 if only_success and not meta.get("success", True) and not dagger:
                     continue
-                data = dict(np.load(npz))
-                if memory:
-                    from pokeblue.student.memory import memory_for_episode
+                files.append(npz)
+    return files
 
-                    mem = memory_for_episode(data["maps"], data["vecs"].astype(np.float32))
-                    data["vecs"] = np.concatenate([data["vecs"], mem.astype(np.float16)], axis=1)
-                for k in parts:
-                    parts[k].append(data[k])
+
+def load_files(files: list[Path], memory: bool = False) -> dict[str, np.ndarray]:
+    parts: dict[str, list] = {"tiles": [], "maps": [], "vecs": [], "labels": []}
+    for npz in files:
+        data = dict(np.load(npz))
+        if memory:
+            from pokeblue.student.memory import memory_for_episode
+
+            mem = memory_for_episode(data["maps"], data["vecs"].astype(np.float32))
+            data["vecs"] = np.concatenate([data["vecs"], mem.astype(np.float16)], axis=1)
+        for k in parts:
+            parts[k].append(data[k])
     if not parts["labels"]:
-        raise ValueError(f"aucune donnée dans {dirs} pour les graines {seeds}")
+        raise ValueError("aucun enregistrement")
     return {k: np.concatenate(v) for k, v in parts.items()}
+
+
+def load(dirs: list[str], seeds: list[int], only_success: bool = True,
+         memory: bool = False) -> dict[str, np.ndarray]:
+    files = episode_files(dirs, seeds, only_success)
+    if not files:
+        raise ValueError(f"aucune donnée dans {dirs} pour les graines {seeds}")
+    return load_files(files, memory)
+
+
+def iter_chunks(files: list[Path], rng: np.random.Generator, files_per_chunk: int,
+                memory: bool):
+    """Les parties mélangées, chargées `files_per_chunk` à la fois : la mémoire ne
+    dépend plus de la quantité totale de données (3,6 M d'exemples = 6,6 Go, au-delà
+    de la RAM de WSL)."""
+    order = [files[i] for i in rng.permutation(len(files))]
+    for start in range(0, len(order), files_per_chunk):
+        yield load_files(order[start:start + files_per_chunk], memory)
 
 
 def _batches(n: int, size: int, rng: np.random.Generator | None):
@@ -98,11 +123,15 @@ def train(config: StudentTrainConfig) -> Path:
     device = config.device if th.cuda.is_available() or config.device == "cpu" else "cpu"
     out = Path(config.out)
     out.mkdir(parents=True, exist_ok=True)
-    train_data = load(config.data, config.train_seeds, config.only_success, config.memory)
+    train_files = episode_files(config.data, config.train_seeds, config.only_success)
+    if not train_files:
+        raise ValueError(f"aucune donnée d'entraînement dans {config.data}")
     val_data = load(config.data, config.val_seeds, config.only_success, config.memory)
-    print(f"imitation : {len(train_data['labels'])} exemples d'entraînement, "
-          f"{len(val_data['labels'])} de validation ({device})", flush=True)
-    model = StudentNet(vec_size=train_data["vecs"].shape[1]).to(device)
+    probe = load_files(train_files[:1], config.memory)
+    print(f"imitation : {len(train_files)} parties d'entraînement (lues par morceaux de "
+          f"{config.files_per_chunk}), {len(val_data['labels'])} exemples de validation "
+          f"({device})", flush=True)
+    model = StudentNet(vec_size=probe["vecs"].shape[1]).to(device)
     if config.init:
         state = th.load(config.init, map_location=device)
         if state["state.0.weight"].shape[1] == model.vec_size:
@@ -115,19 +144,25 @@ def train(config: StudentTrainConfig) -> Path:
     history, best = [], float("inf")
     for epoch in range(config.epochs):
         t0 = time.perf_counter()
-        for idx in _batches(len(train_data["labels"]), config.batch_size, rng):
-            t, m, v, y = (th.as_tensor(train_data[k][idx], device=device)
-                          for k in ("tiles", "maps", "vecs", "labels"))
-            logits, _ = model(t, m, v)
-            loss = th.nn.functional.cross_entropy(logits, y.long())
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
+        seen, train_probe = 0, None
+        for chunk in iter_chunks(train_files, rng, config.files_per_chunk, config.memory):
+            if train_probe is None:
+                train_probe = {k: v[:50_000] for k, v in chunk.items()}
+            for idx in _batches(len(chunk["labels"]), config.batch_size, rng):
+                t, m, v, y = (th.as_tensor(chunk[k][idx], device=device)
+                              for k in ("tiles", "maps", "vecs", "labels"))
+                logits, _ = model(t, m, v)
+                loss = th.nn.functional.cross_entropy(logits, y.long())
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+            seen += len(chunk["labels"])
+            del chunk
         val = evaluate(model, val_data, device)
-        tr = evaluate(model, {k: v[:50_000] for k, v in train_data.items()}, device)
-        history.append({"epoch": epoch + 1, "train": tr, "val": val,
+        tr = evaluate(model, train_probe, device)
+        history.append({"epoch": epoch + 1, "train": tr, "val": val, "examples": seen,
                         "time": round(time.perf_counter() - t0, 1)})
-        print(f"époque {epoch + 1} : précision entraînement {tr['accuracy']:.1%}, "
+        print(f"époque {epoch + 1} : {seen} exemples, précision entraînement {tr['accuracy']:.1%}, "
               f"validation {val['accuracy']:.1%} (perte {val['loss']:.3f})", flush=True)
         if val["loss"] < best:
             best = val["loss"]
