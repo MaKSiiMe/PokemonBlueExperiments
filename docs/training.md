@@ -229,6 +229,52 @@ Run final : `scripts/gen_final_config.py --reward <variante gagnante>` génère
   `best.zip` garde le meilleur taux de victoire moyen des trois.
 - Ensuite : `pokeblue league-bench --policy scripted --policy runs/battle/<nom>/best.zip`.
 
+## Nuit du 20-21/12 : la Ligue, l'équipe et la tactique
+
+**1. Équipe ou tactique ?** Script seul, Ligue enchaînée sur 40 équipes :
+
+| réglage | Olga | Aldo | Agatha | Peter | Champion |
+|---|---|---|---|---|---|
+| A : niveau 60, 1 à 4 Pokémon | 30 % | 18 % | 5 % | 0 % | 0 % |
+| B : niveau 65, 6 Pokémon, 5 Guérisons | 92 % | 90 % | 42 % | 10 % | 2 % |
+| C : niveau 70, 6 Pokémon, 10 Guérisons | 88 % | 82 % | 70 % | 25 % | 2 % |
+
+L'équipe change tout pour les premiers membres du Conseil 4. Mais Peter et le Champion
+restent un mur, même au niveau 70.
+
+**2. Pilotes sur la Ligue seule** (150 000 décisions) : avec ou sans imitation
+(`pilot-bc`, `pilot-nobc`), mémoire des attaques adverses (`pilot-rev`, vérifiée sur 44
+adversaires sans écart), imitation de la politique et de la valeur avec un PPO prudent
+(`pilot-bcv`). Puis `night-long` : tout combiné, toute la banque de Ligue (équipes de
+6 comprises), 500 000 décisions.
+- Sans imitation, le PPO part de bas et n'atteint pas le script.
+- Avec imitation de la politique seule, il dégrade le modèle (38 % → 34 % au banc).
+  L'imitation de la valeur (84 % de variance expliquée) corrige cette dérive, mais le
+  modèle reste au niveau du script.
+
+**3. Évaluation solide** : Ligue enchaînée sur 120 équipes jamais vues (graines 400-519,
+réglage B) :
+
+| politique | Olga | Aldo | Agatha | Peter | Champion |
+|---|---|---|---|---|---|
+| script | 85 % | 82 % | 48 % | 7 % | 2 % |
+| pilot-rev | **96 %** | **88 %** | 37 % | 5 % | 0 % |
+| pilot-bcv | 88 % | 81 % | 42 % | 7 % | 2 % |
+| night-long | 83 % | 78 % | 43 % | 9 % | 0 % |
+
+**Conclusion.** Avec ces actions (attaque, changement, soin, fuite) et cette
+observation, le renforcement ne dépasse pas la tactique gloutonne du script, sauf
+contre Olga et Aldo (`pilot-rev`). Il perd alors un peu contre Agatha. Peter et le
+Champion restent infranchissables (≤ 9 % et ≤ 2 %), quelle que soit la politique. Les
+leviers suivants sont ailleurs :
+- **La composition et le niveau de l'équipe**, c'est-à-dire la stratégie : passer du
+  réglage A au réglage B fait gagner 60 points contre Olga.
+- **La recherche à un ou deux coups** avec la formule de dégâts de pokered, et les
+  changements de Pokémon selon les types. Le script n'en fait jamais, et le PPO ne les
+  a pas découverts.
+- **Analyser les défaites contre Peter et le Champion** (Dracolosse, Léviator,
+  Ultralaser, Alakazam) pour savoir ce qui manque : types, objets, Rappels.
+
 ## Limites connues
 
 - **La banque s'arrête au 4ᵉ badge**, parce que la baseline bloque à `get_drink`
