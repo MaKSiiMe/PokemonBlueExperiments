@@ -201,6 +201,32 @@ l'entraînement. Médiane de 8 470 actions jusqu'à Pierre (professeur : environ
 Prochaines tranches : jusqu'à Ondine, puis le 4ᵉ badge. Ensuite, le renforcement pour
 dépasser le professeur.
 
+### Tranche jusqu'à Ondine (21/12)
+
+L'élève joue seul de l'écran titre jusqu'à Ondine. Évaluation sur les graines 600-631 :
+
+| modèle | Pierre | Mont Sélénite | Ondine | actions (médiane) |
+|---|---|---|---|---|
+| imitation | 28/32 | 24/32 | 23/32 | 19 460 |
+| DAgger 1 | 30/32 | 25/32 | 23/32 | 19 280 |
+| DAgger 2 | 29/32 | 27/32 | 27/32 | 18 160 |
+| DAgger 3 | 29/32 | 26/32 | 26/32 | 17 485 |
+| **DAgger 4** (`misty-dag4`) | 32/32 | 32/32 | **28/32** | 16 995 |
+| DAgger 5 | 29/32 | 29/32 | 27/32 | 17 330 |
+| mémoire, imitation | 14/32 | 10/32 | 10/32 | 23 840 |
+| mémoire, DAgger 1 | 30/32 | 28/32 | 27/32 | 20 510 |
+| mémoire, DAgger 2 | 28/32 | 20/32 | 20/32 | 17 625 |
+
+- `misty-dag4` a été choisi sur ces 32 parties, son score y est donc flatté. **Contrôle
+  sur 32 parties vierges (graines 700-731) : 27/32**, médiane 18 250 (professeur :
+  17 840). Les écarts de quelques parties entre tours sont du bruit.
+- Le blocage dominant reste avant Pierre (4 des 5 échecs du contrôle, niveau 14-15).
+- **La mémoire courte n'aide pas.** Elle a la meilleure précision de validation (99,5 %)
+  et le plus mauvais jeu après imitation (10/32). Explication probable, non vérifiée :
+  l'élève apprend à répéter ses actions passées, très prédictives chez le professeur
+  (« copycat »). La précision de validation ne prédit donc pas la qualité du jeu ;
+  seules les parties jouées comptent.
+
 ## Comparaison des récompenses (20/12)
 
 `scripts/compare_rewards.sh` : 4 variantes × 2 graines × 75 000 décisions sur la
