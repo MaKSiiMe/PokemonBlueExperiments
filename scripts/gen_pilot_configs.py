@@ -37,6 +37,14 @@ def main() -> None:
         Path(f"configs/train/{name}.yaml").write_text(
             f"# Pilote de la nuit du 20-21/12 : combat appris sur la Ligue seule ({name}).\n"
             + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    # pilot-rev : pilot-bc + attaques adverses révélées (seule différence).
+    cfg = copy.deepcopy(base)
+    cfg["name"] = "pilot-rev"
+    cfg["bc"] = {"episodes": 800, "epochs": 20, "workers": 6}
+    cfg["env"]["revealed_moves"] = True
+    Path("configs/train/pilot-rev.yaml").write_text(
+        "# Pilote de la nuit du 20-21/12 : pilot-bc + attaques adverses révélées.\n"
+        + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
 if __name__ == "__main__":
