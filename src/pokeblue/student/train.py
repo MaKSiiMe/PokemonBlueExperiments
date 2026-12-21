@@ -41,7 +41,10 @@ def load(dirs: list[str], seeds: list[int], only_success: bool = True) -> dict[s
         for seed in seeds:
             for npz in sorted(Path(d).glob(f"seed_{seed:03d}*.npz")):
                 meta = json.loads(npz.with_suffix(".json").read_text(encoding="utf-8"))
-                if only_success and not meta.get("success", True):
+                # Parties DAgger : étiquettes du professeur sur les états de l'élève, utiles
+                # même si l'élève n'a pas atteint le jalon.
+                dagger = meta.get("student_actions", 0) > 0
+                if only_success and not meta.get("success", True) and not dagger:
                     continue
                 data = np.load(npz)
                 for k in parts:
@@ -61,7 +64,7 @@ def evaluate(model, data: dict, device: str, batch: int = 4096) -> dict:
     import torch as th
 
     model.eval()
-    losses, correct = [], np.zeros(N_ACTIONS), np.zeros(N_ACTIONS)
+    losses, correct = [], np.zeros(N_ACTIONS)
     totals = np.bincount(data["labels"], minlength=N_ACTIONS).astype(float)
     with th.no_grad():
         for idx in _batches(len(data["labels"]), batch, None):

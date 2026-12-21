@@ -19,12 +19,15 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--max-steps", type=int, default=20_000)
     p.add_argument("--noise", type=float, default=0.1, help="part d'actions au hasard (DART)")
     p.add_argument("--starter", choices=("BULBASAUR", "CHARMANDER", "SQUIRTLE"))
+    p.add_argument("--student", help="DAgger : modèle de l'élève qui joue une partie des actions")
+    p.add_argument("--beta", type=float, default=0.5, help="DAgger : part jouée par le professeur")
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--out", type=Path, default=Path("data/student/brock"))
 
 
 def run(args: argparse.Namespace) -> int:
-    config = RecordConfig(stop_at=args.stop_at, max_steps=args.max_steps, noise=args.noise)
+    config = RecordConfig(stop_at=args.stop_at, max_steps=args.max_steps, noise=args.noise,
+                          student=args.student, beta=args.beta)
     if args.starter:
         config.strategy = dataclasses.replace(config.strategy, starter=args.starter)
     metas = record(config, parse_seeds(args.seeds), args.out, args.workers)

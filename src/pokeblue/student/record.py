@@ -6,6 +6,11 @@ une action au hasard qui est exécutée, mais l'étiquette reste celle du profes
 L'élève voit ainsi comment revenir sur le bon chemin après une erreur, au lieu d'une
 seule trajectoire parfaite.
 
+DAgger : avec `student` (modèle de l'élève), c'est l'élève qui joue avec la probabilité
+1 − `beta`, le professeur sinon ; l'étiquette reste toujours le bouton du professeur. On
+apprend ainsi ce qu'il faut faire dans les situations où l'élève se met lui-même, la
+cause principale de la dérive d'un imitateur.
+
 Une partie s'arrête au jalon `stop_at` (réussite), au budget ou au blocage. Les
 parties qui n'atteignent pas le jalon sont gardées, marquées comme échouées : on ne les
 utilise pas pour l'imitation, pour ne pas copier les défauts du professeur.
@@ -42,8 +47,10 @@ class RecordConfig:
     max_steps: int = 20_000
     max_initial_wait: int = 600
     noise: float = 0.1
-    stall_steps: int = 8_000              # actions sans jalon nouveau : partie abandonnée
+    stall_steps: int = 20_000             # sans jalon nouveau (entraîner avant Pierre : ~7 000)
     strategy: StrategyConfig = field(default_factory=StrategyConfig)
+    student: str | None = None            # DAgger : modèle de l'élève (model.pt)
+    beta: float = 0.5                     # DAgger : part des actions jouées par le professeur
 
 
 def press(emu: Emulator, action: int) -> None:
@@ -63,7 +70,12 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
         emu.load_state(config.start_state)
         emu.tick(wait)
         orch = Orchestrator(Strategy(config.strategy), seed=seed)
+        student = None
+        if config.student:
+            from pokeblue.student.play import StudentPolicy
+            student = StudentPolicy(config.student, temperature=1.0, seed=seed)
         prev = NOOP
+        student_actions = 0
         step = 0
         for step in range(config.max_steps):
             state = GameState.from_memory(emu.snapshot())
@@ -80,10 +92,17 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
             maps.append(m)
             vecs.append(v)
             labels.append(label)
-            executed = rng.randrange(N_ACTIONS) if rng.random() < config.noise else label
+            if student is not None and rng.random() >= config.beta:
+                executed = student.act(state, prev)
+                student_actions += 1
+            elif rng.random() < config.noise:
+                executed = rng.randrange(N_ACTIONS)
+            else:
+                executed = label
             press(emu, executed)
             prev = executed
     meta = {"seed": seed, "steps": step, "success": config.stop_at in milestones,
+            "student_actions": student_actions,
             "milestones": milestones, "wall_time": round(time.perf_counter() - t0, 1),
             "config": {k: v for k, v in asdict(config).items() if k != "strategy"}}
     out_dir.mkdir(parents=True, exist_ok=True)

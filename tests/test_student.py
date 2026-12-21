@@ -22,7 +22,9 @@ def test_encode_shapes_and_event_flags():
     assert tiles.shape == (TILES,) and tiles.dtype == np.uint8
     assert vec.shape == (VEC_SIZE,) and vec.dtype == np.float32
     assert vec.min() >= 0.0 and vec.max() <= 1.0
-    assert vec[-N_ACTIONS + 3] == 1.0                       # action précédente
+    from pokeblue.rl.features import OBS_SIZE
+    assert vec[-OBS_SIZE - N_ACTIONS + 3] == 1.0            # action précédente
+    assert not vec[-OBS_SIZE:].any()                        # hors combat
     assert vec.sum() > 3                                    # équipe, badge, drapeau, mode…
 
 

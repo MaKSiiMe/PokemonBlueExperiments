@@ -3,7 +3,9 @@
 - `tiles` : les 360 tuiles de l'écran (20 × 18), soit le décor, le texte et les menus ;
 - `map`   : n° de la carte ;
 - `vec`   : position, orientation, mode détecté, équipe, badges, argent, objets
-            utiles, drapeaux d'événements nommés par pokered, action précédente.
+            utiles, drapeaux d'événements nommés par pokered, action précédente, et en
+            combat ce qu'un joueur voit (PV, types, attaques, efficacité, PP : les
+            163 valeurs de pokeblue.rl.features ; zéros hors combat).
 
 Rien ne vient du script (pas d'objectif, pas de chemin) : l'élève doit déduire où
 aller de ce qu'il voit et de sa progression (drapeaux).
@@ -14,6 +16,8 @@ from __future__ import annotations
 import numpy as np
 
 from pokeblue.knowledge.gen1_data import EVENTS, ITEM_IDS
+from pokeblue.rl.features import OBS_SIZE as BATTLE_SIZE
+from pokeblue.rl.features import encode as battle_features
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
@@ -29,7 +33,7 @@ TRACKED_ITEMS = ("POTION", "SUPER_POTION", "HYPER_POTION", "POKE_BALL", "OAKS_PA
 COORD_SCALE = 64.0
 
 VEC_SIZE = (2 + 4 + len(MODES) + 2 + 3 + 6 * 4 + 8 + 1 + len(TRACKED_ITEMS)
-            + len(EVENT_INDEX) + N_ACTIONS)
+            + len(EVENT_INDEX) + N_ACTIONS + BATTLE_SIZE)
 TILES = sym.SCREEN_AREA
 
 
@@ -72,4 +76,7 @@ def encode(state: GameState, prev_action: int = NOOP) -> tuple[np.ndarray, int, 
             vec[k + i] = 1.0
     k += len(EVENT_INDEX)
     vec[k + prev_action] = 1.0
+    k += N_ACTIONS
+    if state.battle is not None:
+        vec[k:k + BATTLE_SIZE] = np.clip(battle_features(state), 0.0, 1.0)
     return tiles, state.map_id, vec
