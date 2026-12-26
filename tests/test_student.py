@@ -16,6 +16,7 @@ from pokeblue.student.obs import (
     COLS,
     CORE_SIZE,
     FULL_SIZE,
+    MEMORY_SIZE,
     N_ACTIONS,
     N_IDS,
     NOOP,
@@ -119,7 +120,7 @@ def test_extras_separate_values_around_teacher_thresholds():
         assert np.abs(extras(state(**(base | change))) - ref).max() == 1.0, change
 
 
-@pytest.mark.parametrize("old_size", (CORE_SIZE, V2_SIZE, FULL_SIZE))
+@pytest.mark.parametrize("old_size", (CORE_SIZE, V2_SIZE, FULL_SIZE, MEMORY_SIZE))
 def test_extended_model_plays_like_the_old_one(old_size):
     torch = pytest.importorskip("torch")
     from pokeblue.student.model import StudentNet
@@ -187,10 +188,10 @@ def test_searched_trash_cans_are_remembered_like_a_player_would():
         flags = 1 << FIRST_LOCK if lock else 0
         for tilemap in (text, text, None):
             vec = encode(state(tilemap, x=x + 1, y=y, event_flags=flags, **gym), NOOP, memory)[2]
-        return vec[FULL_SIZE:]
+        return vec[FULL_SIZE:MEMORY_SIZE]
 
     assert detect_mode(state(text, **gym)) is Mode.DIALOG
-    assert not encode(state(**gym), NOOP, memory)[2][FULL_SIZE:].any()
+    assert not encode(state(**gym), NOOP, memory)[2][FULL_SIZE:MEMORY_SIZE].any()
     assert np.flatnonzero(search(1, 7)).tolist() == [0]
     assert np.flatnonzero(search(1, 9)).tolist() == [0, 1] and memory.options()[0] == 2
     assert np.flatnonzero(search(1, 11, lock=True)).tolist() == [15 + 2, 30]
@@ -200,6 +201,23 @@ def test_searched_trash_cans_are_remembered_like_a_player_would():
     search(1, 7)
     encode(state(map_id=0), NOOP, memory)                   # sorti de l'arène
     assert not memory.tried
+
+
+def test_possible_trash_cans_are_shown_where_they_stand():
+    from pokeblue.knowledge.gen1_data import MAP_IDS
+    from pokeblue.skills.puzzles import TrashCanMemory
+
+    gym = dict(map_id=MAP_IDS["VERMILION_GYM"], x=2, y=9)
+    memory = TrashCanMemory()
+    left, right = 4 * COLS + 3, 4 * COLS + 5                # cases voisines du joueur (4, 4)
+
+    def grid(**kw):
+        return encode(state(**(gym | kw)), NOOP, memory)[2][MEMORY_SIZE:]
+
+    assert grid()[left] == grid()[right] == 1
+    memory.tried.add(1)                                     # la poubelle (1, 9)
+    assert grid()[left] == 0 and grid()[right] == 1
+    assert grid(x=4)[left] == 1 and not grid(map_id=0).any()
 
 
 def test_learning_rate_decays_to_zero(tmp_path, monkeypatch):

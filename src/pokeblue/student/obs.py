@@ -14,7 +14,8 @@
 
             Enfin `FULL` (26/12) : tout ce que le jeu montre encore et qui manquait, dont
             les personnages voisins, les objets ramassés et les baisses de stats.
-            Seule mémoire : les poubelles de Carmin déjà fouillées (`remembered`).
+            Seule mémoire : les poubelles de Carmin déjà fouillées (`remembered`), et
+            celles qui restent possibles, placées à l'écran (`cans_around`).
 
 `tiles` est suivi de deux grilles de 9 × 10 cases, les personnages et objets affichés
 (image, orientation), puis d'identifiants (espèces, attaques, dresseur…) : voir `screen`.
@@ -90,7 +91,8 @@ FULL = (len(NEIGHBOURS) + len(TOGGLE_NAMES) + 2 * 8 + PARTY * PARTY_DETAIL
 FULL_SIZE = V2_SIZE + FULL                # avec `FULL`, avant la mémoire des poubelles
 CANS = len(puzzle("vermilion_trash_cans")["cans"])
 MEMORY = 2 * CANS + 1                     # écartées, 1er interrupteur, « indice pair »
-VEC_SIZE = FULL_SIZE + MEMORY
+MEMORY_SIZE = FULL_SIZE + MEMORY          # avec la mémoire, avant sa grille (26/12 au soir)
+VEC_SIZE = MEMORY_SIZE + CELLS
 
 
 def action_of(button: str | None) -> int:
@@ -200,6 +202,19 @@ def remembered(memory: TrashCanMemory) -> np.ndarray:
     return out
 
 
+def cans_around(state: GameState, memory: TrashCanMemory) -> np.ndarray:
+    """Les poubelles encore possibles, à leur place à l'écran (une valeur par case). Par
+    numéro seulement, l'élève refouillait la poubelle qu'il avait devant lui."""
+    out = np.zeros(CELLS, dtype=np.float32)
+    if state.map_id == memory.map_id and state.battle is None:
+        for can in memory.options():
+            x, y = memory.data["cans"][can]
+            row, col = y - state.y + PLAYER_ROW, x - state.x + PLAYER_COL
+            if 0 <= row < ROWS and 0 <= col < COLS:
+                out[row * COLS + col] = 1.0
+    return out
+
+
 def encode(state: GameState, prev_action: int = NOOP,
            memory: TrashCanMemory | None = None) -> tuple[np.ndarray, int, np.ndarray]:
     """(écran uint8 [SCREEN_SIZE], carte, vecteur float32 [VEC_SIZE]). `memory` est mise à
@@ -243,5 +258,6 @@ def encode(state: GameState, prev_action: int = NOOP,
     vec[V2_SIZE:FULL_SIZE] = full(state)
     if memory is not None:
         memory.update(state)
-        vec[FULL_SIZE:] = remembered(memory)
+        vec[FULL_SIZE:MEMORY_SIZE] = remembered(memory)
+        vec[MEMORY_SIZE:] = cans_around(state, memory)
     return screen(state), state.map_id, vec

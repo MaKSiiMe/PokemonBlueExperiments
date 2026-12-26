@@ -20,7 +20,15 @@ from pokeblue.knowledge.navigation import Progress
 from pokeblue.knowledge.progression import completed
 from pokeblue.skills.puzzles import TrashCanMemory
 from pokeblue.state.game_state import GameState
-from pokeblue.student.obs import CORE_SIZE, FULL_SIZE, NOOP, V2_SIZE, VEC_SIZE, encode
+from pokeblue.student.obs import (
+    CORE_SIZE,
+    FULL_SIZE,
+    MEMORY_SIZE,
+    NOOP,
+    V2_SIZE,
+    VEC_SIZE,
+    encode,
+)
 from pokeblue.student.record import MILESTONE_CHECK_EVERY, press
 
 
@@ -46,9 +54,9 @@ class StudentPolicy:
         weights = th.load(model_path, map_location="cpu")
         self.model = StudentNet(vec_size=vec_size_of(weights))
         self.model.load_state_dict(weights)
-        if self.model.vec_size not in (CORE_SIZE, V2_SIZE, FULL_SIZE, VEC_SIZE):
+        if self.model.vec_size not in (CORE_SIZE, V2_SIZE, FULL_SIZE, MEMORY_SIZE, VEC_SIZE):
             raise ValueError(f"{model_path} : observation de {self.model.vec_size} valeurs, "
-                             f"attendu {VEC_SIZE} (ou {FULL_SIZE}, {V2_SIZE}, {CORE_SIZE} avant)")
+                             f"attendu {VEC_SIZE} (ou {MEMORY_SIZE}, {FULL_SIZE}, {V2_SIZE}, {CORE_SIZE} avant)")
         self.model.eval()
         self.temperature = temperature
         self.rng = np.random.default_rng(seed)
