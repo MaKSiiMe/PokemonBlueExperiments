@@ -9,6 +9,7 @@ validation) est gardé dans `<out>/model.pt`, l'historique dans `metrics.json`.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -32,7 +33,7 @@ class StudentTrainConfig:
     out: str = "runs/student/brock-bc"
     epochs: int = 10
     batch_size: int = 1024
-    learning_rate: float = 3e-4
+    learning_rate: float = 3e-4      # au début, puis décroissance en cosinus jusqu'à 0
     weight_decay: float = 1e-4
     device: str = "cuda"
     only_success: bool = True
@@ -173,7 +174,13 @@ def train(config: StudentTrainConfig) -> Path:
     for epoch in range(config.epochs):
         t0 = time.perf_counter()
         seen, train_probe = 0, None
-        for chunk in iter_chunks(train_files, rng, config.files_per_chunk):
+        chunks = -(-len(train_files) // config.files_per_chunk)
+        for c, chunk in enumerate(iter_chunks(train_files, rng, config.files_per_chunk)):
+            # Les parties arrivent par morceaux : à pas constant, le modèle gardé dépend des
+            # dernières lues (perte de validation en dents de scie, 26/12).
+            progress = (epoch + c / chunks) / config.epochs
+            for group in optimizer.param_groups:
+                group["lr"] = config.learning_rate * (1 + math.cos(math.pi * progress)) / 2
             if train_probe is None:
                 train_probe = {k: v[:50_000] for k, v in chunk.items()}
             for idx in _batches(len(chunk["labels"]), config.batch_size, rng):

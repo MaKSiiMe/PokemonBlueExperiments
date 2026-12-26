@@ -4,16 +4,18 @@ import json
 
 import numpy as np
 import pytest
-from test_skills import battle_mon, mon, state
+from test_skills import battle_mon, box, mon, screen, state
 
 from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS
 from pokeblue.rl.features import OBS_SIZE
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import Battle, VisibleSprite
+from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.student.obs import (
     CELLS,
     COLS,
     CORE_SIZE,
+    FULL_SIZE,
     N_ACTIONS,
     N_IDS,
     NOOP,
@@ -117,7 +119,7 @@ def test_extras_separate_values_around_teacher_thresholds():
         assert np.abs(extras(state(**(base | change))) - ref).max() == 1.0, change
 
 
-@pytest.mark.parametrize("old_size", (CORE_SIZE, V2_SIZE))
+@pytest.mark.parametrize("old_size", (CORE_SIZE, V2_SIZE, FULL_SIZE))
 def test_extended_model_plays_like_the_old_one(old_size):
     torch = pytest.importorskip("torch")
     from pokeblue.student.model import StudentNet
@@ -169,5 +171,49 @@ def test_full_values_stay_in_range_and_follow_hidden_objects():
     s = state(party=[mon(attack=999)] * 6, hidden_objects=0b101, pokedex_owned=(1 << 151) - 1,
               towns_visited=(1 << 16) - 1, repel_steps=255, safari_steps=600, status_flags1=0xFF)
     values = full(s)
-    assert values.shape == (VEC_SIZE - V2_SIZE,) and values.min() >= 0 and values.max() <= 1
+    assert values.shape == (FULL_SIZE - V2_SIZE,) and values.min() >= 0 and values.max() <= 1
     assert values[4:7].tolist() == [1, 0, 1]
+
+
+def test_searched_trash_cans_are_remembered_like_a_player_would():
+    from pokeblue.knowledge.gen1_data import MAP_IDS
+    from pokeblue.skills.puzzles import FIRST_LOCK, TrashCanMemory
+
+    gym = dict(map_id=MAP_IDS["VERMILION_GYM"], facing=sym.SPRITE_FACING_LEFT)
+    text = screen(*box(0, 12, [""] * 4, 18))
+    memory = TrashCanMemory()
+
+    def search(x, y, lock=False):                           # face à la poubelle (x, y), puis texte fermé
+        flags = 1 << FIRST_LOCK if lock else 0
+        for tilemap in (text, text, None):
+            vec = encode(state(tilemap, x=x + 1, y=y, event_flags=flags, **gym), NOOP, memory)[2]
+        return vec[FULL_SIZE:]
+
+    assert detect_mode(state(text, **gym)) is Mode.DIALOG
+    assert not encode(state(**gym), NOOP, memory)[2][FULL_SIZE:].any()
+    assert np.flatnonzero(search(1, 7)).tolist() == [0]
+    assert np.flatnonzero(search(1, 9)).tolist() == [0, 1] and memory.options()[0] == 2
+    assert np.flatnonzero(search(1, 11, lock=True)).tolist() == [15 + 2, 30]
+    assert memory.options() == [1, 5, 0]
+    assert np.flatnonzero(search(1, 9)).tolist() == [30]     # mauvaise poubelle : tout est remis à zéro
+    assert memory.options()[:3] == [0, 2, 4]
+    search(1, 7)
+    encode(state(map_id=0), NOOP, memory)                   # sorti de l'arène
+    assert not memory.tried
+
+
+def test_learning_rate_decays_to_zero(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from pokeblue.student.train import StudentTrainConfig, train
+
+    for seed in range(4):
+        np.savez(tmp_path / f"seed_{seed:03d}.npz", tiles=np.zeros((8, SCREEN_SIZE), np.uint8),
+                 maps=np.zeros(8, np.uint8), vecs=np.zeros((8, VEC_SIZE), np.float16),
+                 labels=np.full(8, NOOP, np.uint8))
+        (tmp_path / f"seed_{seed:03d}.json").write_text(json.dumps({"success": True}))
+    rates, step = [], torch.optim.AdamW.step
+    monkeypatch.setattr(torch.optim.AdamW, "step", lambda self, *a, **k: (
+        rates.append(self.param_groups[0]["lr"]), step(self, *a, **k))[1])
+    train(StudentTrainConfig(data=[str(tmp_path)], train_seeds=[0, 1, 2], val_seeds=[3], epochs=2,
+                             files_per_chunk=1, device="cpu", out=str(tmp_path / "run")))
+    assert len(rates) == 6 and rates[0] == 3e-4 and rates == sorted(rates, reverse=True) and rates[-1] < 3e-5
