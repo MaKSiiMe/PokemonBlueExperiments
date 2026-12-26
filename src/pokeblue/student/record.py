@@ -40,7 +40,15 @@ from pokeblue.knowledge.progression import completed
 from pokeblue.orchestrator.core import Orchestrator
 from pokeblue.orchestrator.strategy import Strategy, StrategyConfig
 from pokeblue.state.game_state import GameState
-from pokeblue.student.obs import BUTTONS, N_ACTIONS, NOOP, action_of, encode
+from pokeblue.student.obs import (
+    BUTTONS,
+    N_ACTIONS,
+    NOOP,
+    SCREEN_SIZE,
+    VEC_SIZE,
+    action_of,
+    encode,
+)
 
 MILESTONE_CHECK_EVERY = 10
 RESCUE_WINDOW = 600
@@ -72,7 +80,11 @@ def press(emu: Emulator, action: int) -> None:
 def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
     rng = random.Random(seed)
     wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
-    tiles, maps, vecs, labels, valid, actions = [], [], [], [], [], []
+    # Pages allouées au fil de la partie : en listes float32, dix parties de 45 000 actions
+    # dépassaient les 8 Go de la machine.
+    tiles = np.zeros((config.max_steps, SCREEN_SIZE), np.uint8)
+    vecs = np.zeros((config.max_steps, VEC_SIZE), np.float16)
+    maps, labels, valid, actions = [], [], [], []
     recent: deque = deque(maxlen=RESCUE_WINDOW)
     rescue = rescues = 0
     milestones: dict[str, int] = {}
@@ -99,9 +111,8 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
                     break
             label = action_of(orch.step(state))
             t, m, v = encode(state, prev, orch.cans)
-            tiles.append(t)
+            tiles[len(maps)], vecs[len(maps)] = t, v
             maps.append(m)
-            vecs.append(v)
             labels.append(label)
             valid.append(not orch.wandering)
             free = state.battle is None and not state.scripted
@@ -129,8 +140,8 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
             "milestones": milestones, "wall_time": round(time.perf_counter() - t0, 1),
             "config": {k: v for k, v in asdict(config).items() if k != "strategy"}}
     out_dir.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out_dir / f"seed_{seed:03d}.npz", tiles=np.asarray(tiles, np.uint8),
-                        maps=np.asarray(maps, np.uint8), vecs=np.asarray(vecs, np.float16),
+    np.savez_compressed(out_dir / f"seed_{seed:03d}.npz", tiles=tiles[:len(maps)],
+                        maps=np.asarray(maps, np.uint8), vecs=vecs[:len(maps)],
                         labels=np.asarray(labels, np.uint8), valid=np.asarray(valid, bool),
                         actions=np.asarray(actions, np.uint8))
     (out_dir / f"seed_{seed:03d}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
