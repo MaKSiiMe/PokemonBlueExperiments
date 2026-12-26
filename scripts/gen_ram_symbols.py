@@ -69,6 +69,7 @@ LAYOUT_CONSTANTS = {
         "BIT_SOULBADGE", "BIT_MARSHBADGE", "BIT_VOLCANOBADGE", "BIT_EARTHBADGE", "NUM_BADGES",
         "BIT_GAVE_SAFFRON_GUARDS_DRINK",   # wStatusFlags1
         "BIT_GOT_LAPRAS",                  # wStatusFlags4
+        "TEXT_DELAY_MASK", "BIT_BATTLE_SHIFT", "BIT_BATTLE_ANIMATION", "TEXT_DELAY_FAST",  # wOptions
     ),
     "constants/menu_constants.asm": ("BAG_ITEM_CAPACITY",),
     "constants/text_constants.asm": ("NAME_LENGTH",),

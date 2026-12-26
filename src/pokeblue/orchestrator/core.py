@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pokeblue.knowledge.gen1_data import MAPS
 from pokeblue.orchestrator.strategy import Strategy
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
-from pokeblue.skills.battle import BattleSkill
+from pokeblue.skills.battle import BattlePolicy, BattleSkill
 from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
 from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill, UseItemSkill
@@ -82,6 +82,7 @@ class Orchestrator:
     strategy: Strategy = field(default_factory=Strategy)
     on_failure: Callable[[SkillEvent], None] | None = None
     seed: int = 0
+    battle_policy: BattlePolicy | None = None    # None : ScriptedBattlePolicy
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
@@ -93,7 +94,7 @@ class Orchestrator:
         }
         self.field_move = FieldMoveSkill()
         self.sub: BaseSkill | None = None     # capacité de terrain demandée par la navigation
-        self.battle = BattleSkill()
+        self.battle = BattleSkill(self.battle_policy)
         self.in_battle = False
         self.active: BaseSkill | None = None
         self.active_goal: Goal | None = None
@@ -173,6 +174,20 @@ class Orchestrator:
             self._log(state, self.battle, status, self.battle.goal)
             self.battle.start(self.strategy.battle_goal(state), state)
         return button
+
+    def executed(self, button: Button | None) -> None:
+        """Bouton réellement joué, quand un autre que l'orchestrateur tient la manette
+        (DAgger, bruit). Sans cela, la navigation croit son appui sans effet, déclare la
+        case suivante bloquée et finit par ne plus trouver de chemin."""
+        for skill in (self.active, self.sub):
+            nav = getattr(skill, "nav", skill)
+            if isinstance(nav, NavigationSkill) and getattr(nav, "last_button", None) != button:
+                nav.last_button = None
+
+    @property
+    def wandering(self) -> bool:
+        """Marche au hasard en cours : ses boutons ne sont pas des consignes."""
+        return self.active_goal is not None and self.active_goal.kind == "wander"
 
     # ── Décisions ─────────────────────────────────────────────────────────────
 

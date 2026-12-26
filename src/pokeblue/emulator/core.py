@@ -125,6 +125,10 @@ class Emulator:
             bytes(memory[HIGH_START:HIGH_END + 1]),
         )
 
+    def write(self, address: int, value: int) -> None:
+        """Écrit un octet en mémoire (réglages du jeu : wOptions…)."""
+        self.pyboy.memory[address] = value & 0xFF
+
     def screen_image(self):
         """Image PIL RGB de l'écran (160×144).
 

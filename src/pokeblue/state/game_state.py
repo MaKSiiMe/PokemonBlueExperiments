@@ -316,7 +316,8 @@ class GameState:
 
     @property
     def all_fainted(self) -> bool:
-        return bool(self.party) and self.party_hp == 0
+        # PV max nuls : Pokémon en cours de création (réception du starter), pas un K.O.
+        return bool(self.party) and self.party_max_hp > 0 and self.party_hp == 0
 
     def diff(self, prev: GameState) -> StateDiff:
         return StateDiff.between(prev, self)
