@@ -30,13 +30,20 @@ def item_label(item_id: int) -> str:
     return ITEMS[item_id].replace("_", " ")
 
 
+def _letters(label: str) -> str:
+    """Lettres et chiffres seuls : le jeu écrit « S.S.TICKET » et « POKé BALL »."""
+    return "".join(c for c in label.upper().replace("É", "E") if c.isalnum())
+
+
 def bag_button(menu: Menu, state: GameState, item_id: int) -> Button:
     """Rapproche le curseur du sac de l'objet voulu (la liste défile par 4)."""
-    labels = [item_label(item) for item, _ in state.bag] + ["CANCEL"]
+    labels = [_letters(item_label(item)) for item, _ in state.bag] + ["CANCEL"]
     target = next(i for i, (item, _) in enumerate(state.bag) if item == item_id)
     if not menu.options:
         return "down"
-    first = next((i for i, label in enumerate(labels) if label == menu.options[0].text), None)
+    # N'importe quelle ligne reconnue situe la liste, pas seulement la première.
+    first = next((labels.index(_letters(option.text)) - row for row, option in enumerate(menu.options)
+                  if _letters(option.text) in labels), None)
     if first is None:
         return "down"
     current = first + max(menu.selected, 0)

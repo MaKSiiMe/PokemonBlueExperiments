@@ -22,7 +22,7 @@ from pokeblue.skills.base import BaseSkill, Goal, SkillStatus
 from pokeblue.skills.battle import BattleSkill, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.menu_reader import read_menu
-from pokeblue.skills.menus import item_label, weakest_move_slot
+from pokeblue.skills.menus import bag_button, item_label, weakest_move_slot
 from pokeblue.skills.navigation import NavigationSkill, direction_between
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import Battle, BattleMon, GameState, PartyMon, VisibleSprite
@@ -240,6 +240,17 @@ def test_strategy_starts_with_starter_and_trains_before_brock():
 @pytest.mark.parametrize("kind", ["navigate", "heal", "train", "teach", "trash_cans", "wander", "dialog"])
 def test_every_goal_kind_has_a_skill(kind):
     assert kind in Orchestrator().skills
+
+
+def test_bag_is_located_from_any_known_line():
+    """« S.S.TICKET » en tête de liste : le professeur descendait sans fin sur CANCEL."""
+    bag = [(ITEM_IDS[i], 1) for i in ("ANTIDOTE", "POTION", "S_S_TICKET")] + [(ITEM_IDS["TM_MEGA_PUNCH"] + 27, 1)]
+    tilemap = bytearray(screen(*box(4, 2, ["  S.S.TICKET", "", "  TM28", "", "  CANCEL", ""], 14)))
+    tilemap[7 * WIDTH + 5] = CHARMAP["▶"]
+    menu = read_menu(Screen(bytes(tilemap)))
+    assert menu.options[menu.selected].text == "CANCEL"
+    assert bag_button(menu, state(bag=bag), ITEM_IDS["POTION"]) == "up"
+    assert bag_button(menu, state(bag=bag[:3]), ITEM_IDS["S_S_TICKET"]) == "up"
 
 
 def test_navigation_walks_on_once_the_item_is_picked_up():
