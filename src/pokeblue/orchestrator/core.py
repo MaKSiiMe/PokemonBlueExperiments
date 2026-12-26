@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pokeblue.knowledge.gen1_data import MAPS
+from pokeblue.knowledge.maps import load_map
 from pokeblue.orchestrator.strategy import Strategy
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
 from pokeblue.skills.battle import BattlePolicy, BattleSkill
@@ -125,8 +126,8 @@ class Orchestrator:
             self.in_battle = False
             self.decision_point = True
 
-        if mode is Mode.TRANSITION:
-            return None
+        if mode is Mode.TRANSITION or not load_map(MAPS[state.map_id].name).in_bounds(state.x, state.y):
+            return None                       # changement de carte : coordonnées pas encore à jour
         if self.sub is not None:
             return self._sub_step(state)
         if mode is Mode.OVERWORLD and not state.scripted and (

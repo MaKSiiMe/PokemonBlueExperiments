@@ -278,3 +278,9 @@ def test_navigation_pushes_towards_the_wall_from_a_warp_in_the_open(last):
     nav.start(Goal("navigate", {"map": "CERULEAN_TRASHED_HOUSE"}), hole)
     nav.last_button = last
     assert nav.act(hole) == "down"
+
+
+def test_orchestrator_waits_while_the_map_is_changing():
+    """La carte change une image avant les coordonnées : décider là faisait planter."""
+    s = state(party=[mon(hp=5)], map_id=MAP_IDS["CERULEAN_TRASHED_HOUSE"], x=30, y=30)
+    assert Orchestrator(Strategy()).step(s) is None

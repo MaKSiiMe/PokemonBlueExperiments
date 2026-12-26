@@ -78,6 +78,12 @@ def press(emu: Emulator, action: int) -> None:
 
 
 def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
+    done = out_dir / f"seed_{seed:03d}.json"               # écrit en dernier : partie complète
+    settings = {k: v for k, v in asdict(config).items() if k != "strategy"}
+    if done.exists():
+        meta = json.loads(done.read_text(encoding="utf-8"))
+        if meta.get("config") == settings:                 # reprise après une interruption
+            return meta
     rng = random.Random(seed)
     wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
     # Pages allouées au fil de la partie : en listes float32, dix parties de 45 000 actions
@@ -138,13 +144,13 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
     meta = {"seed": seed, "steps": step, "success": config.stop_at in milestones,
             "student_actions": student_actions, "rescues": rescues, "teacher_informed": True,
             "milestones": milestones, "wall_time": round(time.perf_counter() - t0, 1),
-            "config": {k: v for k, v in asdict(config).items() if k != "strategy"}}
+            "config": settings}
     out_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out_dir / f"seed_{seed:03d}.npz", tiles=tiles[:len(maps)],
                         maps=np.asarray(maps, np.uint8), vecs=vecs[:len(maps)],
                         labels=np.asarray(labels, np.uint8), valid=np.asarray(valid, bool),
                         actions=np.asarray(actions, np.uint8))
-    (out_dir / f"seed_{seed:03d}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    done.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
 
 
