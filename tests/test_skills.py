@@ -267,3 +267,14 @@ def test_navigation_walks_on_once_the_item_is_picked_up():
         assert nav.act(state(**forest)) == "up"
     else:
         pytest.fail("le chemin contourne l'objet : ce test ne vérifie plus rien")
+
+
+@pytest.mark.parametrize("last", ("left", "right", None))
+def test_navigation_pushes_towards_the_wall_from_a_warp_in_the_open(last):
+    """Azuria, trou derrière la maison cambriolée : répéter le dernier pas faisait ressortir
+    de la case, un va-et-vient sans fin (5 des 6 parties de l'élève rejouées)."""
+    hole = state(map_id=MAP_IDS["CERULEAN_CITY"], x=27, y=9)
+    nav = NavigationSkill()
+    nav.start(Goal("navigate", {"map": "CERULEAN_TRASHED_HOUSE"}), hole)
+    nav.last_button = last
+    assert nav.act(hole) == "down"

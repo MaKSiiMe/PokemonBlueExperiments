@@ -730,6 +730,29 @@
    "FACILITY",
    "PLATEAU"
   ],
+  "warp_carpets": {
+   "down": [
+    1,
+    18,
+    23,
+    61,
+    4,
+    24,
+    51
+   ],
+   "up": [
+    1,
+    92
+   ],
+   "left": [
+    26,
+    75
+   ],
+   "right": [
+    15,
+    78
+   ]
+  },
   "water_tiles": {
    "tiles": [
     20,

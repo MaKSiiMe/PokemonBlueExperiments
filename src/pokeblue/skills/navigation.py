@@ -311,12 +311,26 @@ class NavigationSkill(BaseSkill):
                 return "left"
             if here.x == data.square_width - 1:
                 return "right"
-            return self.last_button if self.last_button in DIRECTIONS else "down"
+            return self._carpet_direction(here) or (
+                self.last_button if self.last_button in DIRECTIONS else "down")
         if here.y == 0:
             return "up"
         if here.y == data.square_height - 1:
             return "down"
         return "left" if here.x == 0 else "right"
+
+    def _carpet_direction(self, here: Square) -> str | None:
+        """Vers où pousser depuis un warp en pleine carte (trou dans un mur, guérite) : le
+        jeu n'y regarde que la tuile devant le joueur. Répéter le dernier pas ressortait de
+        la case : derrière la maison cambriolée d'Azuria, un va-et-vient sans fin."""
+        grid = self._nav.grid(here.map)
+        for name, tiles in world_rules()["rules"]["warp_carpets"].items():
+            dx, dy = DIRECTIONS[name]
+            x, y = here.x + dx, here.y + dy
+            if not self._nav.enterable(grid, x, y) and grid.tile(x, y) in tiles \
+                    and here.map != "SS_ANNE_BOW":            # ce pont a sa propre règle
+                return name
+        return None
 
     def field_move_done(self) -> None:
         self.needs_field_move = None
