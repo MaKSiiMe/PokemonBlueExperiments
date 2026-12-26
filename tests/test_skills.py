@@ -5,7 +5,15 @@ import dataclasses
 
 import pytest
 
-from pokeblue.knowledge.gen1_data import CHARMAP, ITEM_IDS, MOVE_IDS, SPECIES, SPECIES_IDS, TYPE_IDS
+from pokeblue.knowledge.gen1_data import (
+    CHARMAP,
+    ITEM_IDS,
+    MAP_IDS,
+    MOVE_IDS,
+    SPECIES,
+    SPECIES_IDS,
+    TYPE_IDS,
+)
 from pokeblue.knowledge.navigation import Progress, Square
 from pokeblue.knowledge.progression import milestone
 from pokeblue.orchestrator.core import Orchestrator, goal_key
@@ -15,9 +23,9 @@ from pokeblue.skills.battle import BattleSkill, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.menu_reader import read_menu
 from pokeblue.skills.menus import item_label, weakest_move_slot
-from pokeblue.skills.navigation import direction_between
+from pokeblue.skills.navigation import NavigationSkill, direction_between
 from pokeblue.state import ram_symbols as sym
-from pokeblue.state.game_state import Battle, BattleMon, GameState, PartyMon
+from pokeblue.state.game_state import Battle, BattleMon, GameState, PartyMon, VisibleSprite
 from pokeblue.state.mode_detector import Mode, detect_mode, steady_bgp
 from pokeblue.state.screen import HEIGHT, WIDTH, Screen
 
@@ -232,3 +240,19 @@ def test_strategy_starts_with_starter_and_trains_before_brock():
 @pytest.mark.parametrize("kind", ["navigate", "heal", "train", "teach", "trash_cans", "wander", "dialog"])
 def test_every_goal_kind_has_a_skill(kind):
     assert kind in Orchestrator().skills
+
+
+def test_navigation_walks_on_once_the_item_is_picked_up():
+    """Forêt de Jade : l'Antidote ramassé restait dans les PNJ chargés, d'où des A sans fin."""
+    forest = dict(map_id=MAP_IDS["VIRIDIAN_FOREST"], x=25, y=12, facing=sym.SPRITE_FACING_UP,
+                  sprites=((5, 25, 11),))
+    ball = VisibleSprite(x=25, y=11, picture=0x3D, facing=0)
+    nav = NavigationSkill()
+    there = state(visible_sprites=(ball,), **forest)
+    nav.start(Goal("navigate", {"map": "VIRIDIAN_FOREST", "squares": [(25, 10)]}), there)
+    first = nav.act(there)
+    if (25, 11) in {(sq.x, sq.y) for sq in nav.path.squares}:   # le chemin passe par l'objet
+        assert first == "a"
+        assert nav.act(state(**forest)) == "up"
+    else:
+        pytest.fail("le chemin contourne l'objet : ce test ne vérifie plus rien")

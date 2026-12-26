@@ -279,8 +279,10 @@ class NavigationSkill(BaseSkill):
             ts = grid.data.tileset
             tile = grid.tile(nxt.x, nxt.y)
             direction = direction_between(here, nxt)
-            if (nxt.x, nxt.y) in grid.items and any((x, y) == (nxt.x, nxt.y) for _, x, y in state.sprites):
-                # Objet au sol sur le chemin : le ramasser (face + A) pour passer.
+            if (nxt.x, nxt.y) in grid.items and any((s.x, s.y) == (nxt.x, nxt.y)
+                                                    for s in state.visible_sprites):
+                # Objet au sol sur le chemin : le ramasser (face + A) pour passer. Ramassé,
+                # il reste dans `state.sprites` : seul l'affichage dit qu'il a disparu.
                 if state.facing != FACING[direction]:
                     return direction
                 return "a"
