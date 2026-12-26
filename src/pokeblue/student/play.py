@@ -18,8 +18,9 @@ import numpy as np
 from pokeblue.emulator.core import Emulator
 from pokeblue.knowledge.navigation import Progress
 from pokeblue.knowledge.progression import completed
+from pokeblue.skills.puzzles import TrashCanMemory
 from pokeblue.state.game_state import GameState
-from pokeblue.student.obs import CORE_SIZE, NOOP, V2_SIZE, VEC_SIZE, encode
+from pokeblue.student.obs import CORE_SIZE, FULL_SIZE, NOOP, V2_SIZE, VEC_SIZE, encode
 from pokeblue.student.record import MILESTONE_CHECK_EVERY, press
 
 
@@ -45,16 +46,18 @@ class StudentPolicy:
         weights = th.load(model_path, map_location="cpu")
         self.model = StudentNet(vec_size=vec_size_of(weights))
         self.model.load_state_dict(weights)
-        if self.model.vec_size not in (CORE_SIZE, V2_SIZE, VEC_SIZE):
+        if self.model.vec_size not in (CORE_SIZE, V2_SIZE, FULL_SIZE, VEC_SIZE):
             raise ValueError(f"{model_path} : observation de {self.model.vec_size} valeurs, "
-                             f"attendu {VEC_SIZE} (ou {V2_SIZE}, {CORE_SIZE} avant)")
+                             f"attendu {VEC_SIZE} (ou {FULL_SIZE}, {V2_SIZE}, {CORE_SIZE} avant)")
         self.model.eval()
         self.temperature = temperature
         self.rng = np.random.default_rng(seed)
+        self.memory = TrashCanMemory()
 
-    def act(self, state: GameState, prev: int) -> int:
+    def act(self, state: GameState, prev: int, memory: TrashCanMemory | None = None) -> int:
+        """`memory` : celle de la partie, si l'élève ne joue pas à chaque pas (DAgger)."""
         th = self.th
-        t, m, v = encode(state, prev)
+        t, m, v = encode(state, prev, memory or self.memory)
         with th.no_grad():
             logits, _ = self.model(th.as_tensor(t[None]), th.as_tensor([m]), th.as_tensor(v[None]))
         logits = logits[0].numpy().astype(np.float64)

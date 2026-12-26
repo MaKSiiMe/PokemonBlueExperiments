@@ -31,7 +31,7 @@ from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
 from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill, UseItemSkill
 from pokeblue.skills.navigation import NavigationSkill
-from pokeblue.skills.puzzles import TrashCanSkill
+from pokeblue.skills.puzzles import TrashCanMemory, TrashCanSkill
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 
@@ -86,10 +86,11 @@ class Orchestrator:
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
+        self.cans = TrashCanMemory()          # tenue à jour même quand un autre joue (DAgger)
         self.skills: dict[str, BaseSkill] = {
             "navigate": NavigationSkill(), "heal": HealSkill(), "train": TrainSkill(),
             "dialog": DialogSkill(), "wander": WanderSkill(self.rng),
-            "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(), "buy": BuySkill(),
+            "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(self.cans), "buy": BuySkill(),
             "use_item": UseItemSkill(),
         }
         self.field_move = FieldMoveSkill()
@@ -115,6 +116,7 @@ class Orchestrator:
 
     def step(self, state: GameState) -> Button | None:
         self.steps += 1
+        self.cans.update(state)
         mode = detect_mode(state)
 
         if state.battle is not None:

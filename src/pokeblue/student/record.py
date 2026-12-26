@@ -98,7 +98,7 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
                 if step - max(milestones.values(), default=0) > config.stall_steps:
                     break
             label = action_of(orch.step(state))
-            t, m, v = encode(state, prev)
+            t, m, v = encode(state, prev, orch.cans)
             tiles.append(t)
             maps.append(m)
             vecs.append(v)
@@ -114,7 +114,7 @@ def record_episode(config: RecordConfig, seed: int, out_dir: Path) -> dict:
                 rescue -= 1
                 executed = label
             elif student is not None and rng.random() >= config.beta:
-                executed = student.act(state, prev)
+                executed = student.act(state, prev, orch.cans)
                 student_actions += 1
             elif rng.random() < config.noise:
                 executed = rng.randrange(N_ACTIONS)

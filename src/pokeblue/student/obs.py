@@ -14,6 +14,7 @@
 
             Enfin `FULL` (26/12) : tout ce que le jeu montre encore et qui manquait, dont
             les personnages voisins, les objets ramassés et les baisses de stats.
+            Seule mémoire : les poubelles de Carmin déjà fouillées (`remembered`).
 
 `tiles` est suivi de deux grilles de 9 × 10 cases, les personnages et objets affichés
 (image, orientation), puis d'identifiants (espèces, attaques, dresseur…) : voir `screen`.
@@ -36,9 +37,11 @@ from pokeblue.knowledge.gen1_data import (
     SPECIES_IDS,
     TOGGLE_NAMES,
 )
+from pokeblue.knowledge.puzzles import puzzle
 from pokeblue.rl.features import OBS_SIZE as BATTLE_SIZE
 from pokeblue.rl.features import STAT_SCALE, STATUS_BITS
 from pokeblue.rl.features import encode as battle_features
+from pokeblue.skills.puzzles import TrashCanMemory
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
@@ -84,7 +87,10 @@ PARTY_DETAIL = 5 + SLOTS + 1 + len(STATUS_BITS)               # stats, PP, statu
 FULL = (len(NEIGHBOURS) + len(TOGGLE_NAMES) + 2 * 8 + PARTY * PARTY_DETAIL
         + 2 * STAT_MODS + 1 + 2 * VOLATILE_BITS
         + 2 + 2 + TOWN_BITS + 1 + 2 + DEX_STEPS + 1 + 2 * len(STARTERS))
-VEC_SIZE = V2_SIZE + FULL
+FULL_SIZE = V2_SIZE + FULL                # avec `FULL`, avant la mémoire des poubelles
+CANS = len(puzzle("vermilion_trash_cans")["cans"])
+MEMORY = 2 * CANS + 1                     # écartées, 1er interrupteur, « indice pair »
+VEC_SIZE = FULL_SIZE + MEMORY
 
 
 def action_of(button: str | None) -> int:
@@ -184,8 +190,20 @@ def full(state: GameState) -> np.ndarray:
     return np.asarray(out, dtype=np.float32)
 
 
-def encode(state: GameState, prev_action: int = NOOP) -> tuple[np.ndarray, int, np.ndarray]:
-    """(écran uint8 [SCREEN_SIZE], carte, vecteur float32 [VEC_SIZE])."""
+def remembered(memory: TrashCanMemory) -> np.ndarray:
+    """Poubelles de Carmin déjà fouillées : sans elles, l'élève refaisait les deux mêmes."""
+    out = np.zeros(MEMORY, dtype=np.float32)
+    out[list(memory.tried)] = 1.0
+    if memory.first is not None:
+        out[CANS + memory.first] = 1.0
+    out[-1] = float(memory.even)
+    return out
+
+
+def encode(state: GameState, prev_action: int = NOOP,
+           memory: TrashCanMemory | None = None) -> tuple[np.ndarray, int, np.ndarray]:
+    """(écran uint8 [SCREEN_SIZE], carte, vecteur float32 [VEC_SIZE]). `memory` est mise à
+    jour avec cet état : la même doit servir à chaque pas de la partie."""
     vec = np.zeros(VEC_SIZE, dtype=np.float32)
     k = 0
     vec[k], vec[k + 1] = state.x / COORD_SCALE, state.y / COORD_SCALE
@@ -222,5 +240,8 @@ def encode(state: GameState, prev_action: int = NOOP) -> tuple[np.ndarray, int, 
     if state.battle is not None:
         vec[k:k + BATTLE_SIZE] = np.clip(battle_features(state), 0.0, 1.0)
     vec[CORE_SIZE:V2_SIZE] = extras(state)
-    vec[V2_SIZE:] = full(state)
+    vec[V2_SIZE:FULL_SIZE] = full(state)
+    if memory is not None:
+        memory.update(state)
+        vec[FULL_SIZE:] = remembered(memory)
     return screen(state), state.map_id, vec
