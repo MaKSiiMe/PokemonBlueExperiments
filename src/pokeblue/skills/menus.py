@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import re
 
-from pokeblue.knowledge.gen1_data import ITEM_IDS, ITEM_PRICES, ITEMS, MAPS, MOVE_IDS, MOVES
+from pokeblue.knowledge.gen1_data import ITEM_IDS, ITEM_PRICES, ITEMS, MAPS, MOVE_IDS
 from pokeblue.knowledge.maps import load_map
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.menu_reader import Menu, read_menu, screen_text
+from pokeblue.skills.moves import slot_to_forget
 from pokeblue.skills.navigation import Navigating, NavigationSkill
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState, PartyMon
@@ -23,10 +24,6 @@ from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
 
 FIRST_HM, FIRST_TM = ITEM_IDS["HM_CUT"], ITEM_IDS["TM_MEGA_PUNCH"]   # HM01, TM01
-
-
-# Attaques des CS (HM_CUT…HM_FLASH) : une fois apprises, le jeu refuse de les effacer.
-HM_MOVES = {ITEMS[i].removeprefix("HM_") for i in range(FIRST_HM, FIRST_TM) if i in ITEMS}
 
 
 def item_label(item_id: int) -> str:
@@ -62,19 +59,6 @@ def bag_button(menu: Menu, state: GameState, item_id: int) -> Button:
 
 def knows(mon: PartyMon, move: str) -> bool:
     return MOVE_IDS[move] in mon.moves
-
-
-def weakest_move_slot(mon: PartyMon) -> int:
-    """Attaque à oublier : la moins utile en dégâts (les attaques de statut d'abord)."""
-    def value(slot: int) -> float:
-        move = MOVES[mon.moves[slot]] if mon.moves[slot] else None
-        if move is None:
-            return -1.0
-        stab = 1.5 if move.type in mon.types else 1.0
-        return move.power * stab * move.accuracy / 100
-    # Une CS ne s'oublie pas (« HM techniques can't be deleted! »).
-    slots = [i for i, move in enumerate(mon.moves) if not move or MOVES[move].name not in HM_MOVES]
-    return min(slots, key=value)
 
 
 def _start_menu(menu: Menu) -> bool:
@@ -123,7 +107,7 @@ class TeachMoveSkill(BaseSkill):
         if menu.index_of("YES") >= 0 and menu.index_of("NO") >= 0:
             return dialog_button(state)                         # apprendre / effacer : OUI
         if "FORGOTTEN" in text:
-            return menu.press_towards(weakest_move_slot(mon))
+            return menu.press_towards(slot_to_forget(mon, MOVE_IDS[self.goal["move"]]) or 0)
         if _start_menu(menu):
             return menu.press_towards(menu.index_of("ITEM"))
         if menu.index_of("USE") >= 0 and menu.index_of("TOSS") >= 0:
@@ -271,7 +255,8 @@ class OptionsSkill(BaseSkill):
 
 
 class MedicineSkill(BaseSkill):
-    """Utiliser hors combat l'objet de soin `item` du sac sur le Pokémon `party_index`."""
+    """Utiliser hors combat l'objet `item` du sac (soin, Super Bonbon) sur le Pokémon
+    `party_index`. Au niveau gagné, une nouvelle attaque qui en effacerait une est refusée."""
 
     name = "medicine"
     budget_steps = 200
@@ -300,6 +285,9 @@ class MedicineSkill(BaseSkill):
         menu = read_menu(Screen(state.tilemap))
         if menu is None:
             return "a"
+        if menu.index_of("YES") >= 0 and menu.index_of("NO") >= 0:
+            text = screen_text(Screen(state.tilemap)).upper()
+            return menu.press_towards(menu.index_of("NO" if "MAKE ROOM" in text or "DELETE" in text else "YES"))
         if used:
             return "b"
         if _start_menu(menu):
