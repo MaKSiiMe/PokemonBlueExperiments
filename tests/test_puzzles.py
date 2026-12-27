@@ -1,6 +1,7 @@
 """Données d'énigmes (puzzles.yaml) recoupées avec les sources pokered."""
 
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -28,5 +29,8 @@ def test_vermilion_trash_cans_match_pokered():
     assert len(rows) == len(cans)
     for row, expected in zip(rows, data["second_lock_candidates"], strict=True):
         count, *candidates, _ = map(int, row)
-        assert candidates[:count] == expected
+        # Le tirage du jeu, octet hasardeux par octet hasardeux ; un AND nul lit la poubelle 0.
+        draws = Counter(candidates[(count & byte) - 1] if count & byte else 0 for byte in range(256))
+        assert set(expected) == set(draws)
+        assert [draws[c] for c in expected] == sorted(draws.values(), reverse=True)
     assert "and $e" in trash.split(".trySecondLock")[-1]   # nouveau 1er interrupteur : indice pair
