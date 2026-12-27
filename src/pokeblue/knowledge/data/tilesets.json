@@ -27,6 +27,10 @@
    ],
    "grass_tile": 82,
    "counter_tiles": [],
+   "door_tiles": [
+    27,
+    88
+   ],
    "warp_tiles": [
     27,
     88
@@ -49,6 +53,7 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [],
    "warp_tiles": [
     26,
     28
@@ -70,6 +75,9 @@
     24,
     25,
     30
+   ],
+   "door_tiles": [
+    94
    ],
    "warp_tiles": [
     94
@@ -98,6 +106,9 @@
    ],
    "grass_tile": 32,
    "counter_tiles": [],
+   "door_tiles": [
+    58
+   ],
    "warp_tiles": [
     58,
     90,
@@ -121,6 +132,7 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [],
    "warp_tiles": [
     26,
     28
@@ -147,6 +159,7 @@
    "counter_tiles": [
     58
    ],
+   "door_tiles": [],
    "warp_tiles": [
     74
    ],
@@ -168,6 +181,7 @@
     25,
     30
    ],
+   "door_tiles": [],
    "warp_tiles": [
     94
    ],
@@ -193,6 +207,7 @@
    "counter_tiles": [
     58
    ],
+   "door_tiles": [],
    "warp_tiles": [
     74
    ],
@@ -214,6 +229,9 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [
+    84
+   ],
    "warp_tiles": [
     50,
     84,
@@ -240,6 +258,9 @@
    "counter_tiles": [
     23,
     50
+   ],
+   "door_tiles": [
+    59
    ],
    "warp_tiles": [
     26,
@@ -268,6 +289,9 @@
     23,
     50
    ],
+   "door_tiles": [
+    59
+   ],
    "warp_tiles": [
     26,
     28,
@@ -287,6 +311,7 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [],
    "warp_tiles": [
     19
    ],
@@ -312,6 +337,9 @@
     23,
     50
    ],
+   "door_tiles": [
+    59
+   ],
    "warp_tiles": [
     26,
     28,
@@ -336,6 +364,9 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [
+    30
+   ],
    "warp_tiles": [
     30,
     55,
@@ -355,6 +386,7 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [],
    "warp_tiles": [],
    "block_squares": "0a0a0a0a141414140a0a0a1a583c0a0a14141012141400163214181814141c1e3022145234365555383855553e3e555a0a0a0a0a14141414010101015c5c5c5c311431313114311414143131311431140a0a0a083231321431311414"
   },
@@ -374,6 +406,7 @@
    "counter_tiles": [
     18
    ],
+   "door_tiles": [],
    "warp_tiles": [
     19,
     27
@@ -396,6 +429,7 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [],
    "warp_tiles": [
     4,
     21,
@@ -420,6 +454,7 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [],
    "warp_tiles": [
     24,
     26,
@@ -444,6 +479,11 @@
     21,
     54
    ],
+   "door_tiles": [
+    26,
+    28,
+    56
+   ],
    "warp_tiles": [
     26,
     28,
@@ -467,6 +507,11 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [
+    26,
+    28,
+    83
+   ],
    "warp_tiles": [
     26,
     28,
@@ -487,6 +532,9 @@
    ],
    "grass_tile": null,
    "counter_tiles": [],
+   "door_tiles": [
+    52
+   ],
    "warp_tiles": [
     52
    ],
@@ -513,6 +561,7 @@
     7,
     23
    ],
+   "door_tiles": [],
    "warp_tiles": [],
    "block_squares": "000000001f1f1a1a13071f0706061f1f06121b0906111e1c1f071f171f1f17171e1c1f1f151f1f151f1f1f1f1e1c1e1c221f261f1f221f26191919191f1f19191f29290f2c2c0f41281f0f2806331f1f2e261f2837390f0f262f0f2906341f1f1f1f1f1f2d2d1f1f291f1f1f34061f1f17170f0f2c2c1f0f42431f1f2c2c0f0f1f1f1f1f28261f28262f0f29291f1f1f"
   },
@@ -543,6 +592,11 @@
    "counter_tiles": [
     18
    ],
+   "door_tiles": [
+    27,
+    67,
+    88
+   ],
    "warp_tiles": [
     19,
     27,
@@ -565,6 +619,10 @@
    ],
    "grass_tile": 69,
    "counter_tiles": [],
+   "door_tiles": [
+    27,
+    59
+   ],
    "warp_tiles": [
     27,
     59
@@ -752,6 +810,27 @@
     15,
     78
    ]
+  },
+  "warp_carpet_rule": {
+   "tilesets": [
+    "OVERWORLD",
+    "SHIP",
+    "SHIP_PORT",
+    "PLATEAU"
+   ],
+   "maps": [
+    "ROCKET_HIDEOUT_B1F",
+    "ROCKET_HIDEOUT_B2F",
+    "ROCKET_HIDEOUT_B4F",
+    "ROCK_TUNNEL_1F"
+   ],
+   "not_in_maps": [
+    "SS_ANNE_3F"
+   ],
+   "any_direction": {
+    "SS_ANNE_BOW": 21
+   },
+   "source": "home/overworld.asm ExtraWarpCheck ; engine/overworld/player_state.asm IsWarpTileInFrontOfPlayer"
   },
   "water_tiles": {
    "tiles": [
