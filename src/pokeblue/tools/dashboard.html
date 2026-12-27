@@ -35,6 +35,18 @@ video, img { width:100%; border-radius:6px; display:block; }
 #tip { position:fixed; pointer-events:none; background:var(--card); border:1px solid var(--grid); border-radius:6px;
   padding:8px 10px; font-size:13px; box-shadow:0 2px 10px rgb(0 0 0 / .15); display:none; z-index:5; max-width:290px; }
 #tip b { margin-right:6px; }
+.bar { height:8px; border-radius:4px; background:var(--grid); overflow:hidden; } .bar i { display:block; height:100%; background:var(--new); }
+.score { display:grid; grid-template-columns:minmax(120px,auto) 1fr auto; gap:8px 14px; align-items:center; margin:0 0 20px; font-variant-numeric:tabular-nums; }
+.cells { display:flex; flex-wrap:wrap; gap:3px; align-items:center; margin:6px 0 0; }
+.cell { width:9px; height:9px; border-radius:2px; background:var(--grid); padding:0; border:0; }
+.cell.need { width:15px; height:15px; border-radius:3px; outline:2px solid var(--ink); outline-offset:-2px; }
+.zone { padding:12px 0; border-top:1px solid var(--grid); } .zone summary { cursor:pointer; display:grid; grid-template-columns:1fr auto; gap:0 16px; list-style:none; }
+.zone summary::-webkit-details-marker { display:none; } .zone summary .cells { grid-column:1/-1; }
+.zone summary h3::before { content:"▸ "; color:var(--soft); } .zone[open] summary h3::before { content:"▾ "; }
+.zone summary:focus-visible { outline:2px solid var(--new); outline-offset:4px; border-radius:4px; }
+.events { width:100%; margin-top:10px; } .events td { min-width:64px; } .events th { white-space:normal; font-weight:400; }
+.events tr.need th { font-weight:650; border-left:3px solid var(--ink); } .events .kind { color:var(--soft); text-align:left; white-space:nowrap; }
+.events tr.need .kind { color:var(--ink); }
 </style>
 </head>
 <body>
@@ -63,6 +75,13 @@ video, img { width:100%; border-radius:6px; display:block; }
   <h2>Détail par étape</h2>
   <p class="soft">Pourcentage de parties qui atteignent chaque étape. Un tiret : l'évaluation s'arrêtait avant.</p>
   <div class="card scroll" tabindex="0" role="region" aria-label="Tableau par étape"><table id="table"></table></div>
+
+  <h2>Événements du jeu</h2>
+  <p class="soft" id="evIntro"></p>
+  <div class="filters"><label>Afficher<select id="evShow"><option value="need">Obligatoires seulement</option><option value="all">Tous les événements</option></select></label></div>
+  <div class="card"><div class="score" id="evScore"></div>
+    <div class="legend"><span><span class="cell need" style="display:inline-block;vertical-align:middle"></span> obligatoire pour finir</span><span><span class="cell" style="display:inline-block;vertical-align:middle"></span> facultatif ou automatique</span><span>Plus la case est bleue, plus de parties y arrivent.</span></div>
+    <div id="evZones"></div></div>
 
   <div id="media"></div>
 </main>
@@ -159,6 +178,43 @@ function table() {
   $("table").replaceChildren(thead, body);
 }
 
+const KIND = { mandatory: "obligatoire", either: "l'un des deux", automatic: "automatique", optional: "facultatif", unused: "jamais levé" };
+const needed = e => e.status === "mandatory" || e.status === "either";
+function events(b) {
+  const T = DATA.teacherEvents, all = $("evShow").value === "all", open = new Set([...document.querySelectorAll(".zone[open]")].map(z => z.dataset.area));
+  const share = (src, e) => src ? (src.rates[e.id] || [0])[0] / src.games : null;
+  const need = DATA.events.filter(needed).length;
+  $("evIntro").textContent = `Le jeu compte ${DATA.events.length} événements. ${DATA.goals} accomplissements sont obligatoires pour battre le Champion, dont ${DATA.goals - (need - DATA.goals)} événements précis et ${need - DATA.goals} choix entre deux. Les événements automatiques se lèvent seuls en avançant. ` + (b.events ? "Dans chaque zone, on compte ceux qu'au moins une partie sur deux accomplit." : `L'évaluation de ${b.name} n'a pas enregistré les événements : les cases montrent le professeur.`);
+  const score = [];
+  for (const [name, src] of [[b.name, b.events], ["professeur", T]]) {
+    const bar = html("div", null, "bar"), fill = html("i"); fill.style.width = (src ? src.goals / DATA.goals * 100 : 0) + "%"; bar.append(fill);
+    score.push(html("span", name), bar, html("span", src ? `${src.goals} / ${DATA.goals} en médiane, ${src.best} au mieux (${src.games} parties)` : "non enregistré"));
+  }
+  $("evScore").replaceChildren(...score);
+  const main = b.events || T;
+  $("evZones").replaceChildren(...DATA.areas.map((area, i) => {
+    const list = DATA.events.filter(e => e.area === i && (all || needed(e)));
+    if (!list.length) return null;
+    const box = html("details", null, "zone"), head = html("summary"), cells = html("div", null, "cells");
+    box.dataset.area = i; box.open = open.has(String(i));
+    // Une alternative compte une fois, et suffit d'un côté, même dans une autre zone.
+    const must = [...new Set(list.filter(needed).map(e => e.goal))], shareOf = goal => DATA.events.filter(e => e.goal === goal).reduce((n, e) => n + share(b.events, e), 0);
+    const done = b.events ? must.filter(g => shareOf(g) >= .5).length : 0, word = must.length > 1 ? "obligatoires" : "obligatoire";
+    head.append(html("h3", area), html("span", !must.length ? "rien d'obligatoire" : b.events ? `${done} / ${must.length} ${word}` : `${must.length} ${word}`, "soft"), cells);
+    for (const e of list) { const c = html("span", null, "cell" + (needed(e) ? " need" : "")), v = share(main, e);
+      if (v) c.style.background = `rgb(var(--heat) / ${(.15 + v * .85).toFixed(2)})`;
+      c.addEventListener("pointermove", ev => tip(ev, `${e.label} (${KIND[e.status]})`, [...(b.events ? [[pct(share(b.events, e)), b.name, "var(--new)"]] : []), ...(T ? [[pct(share(T, e)), "professeur", "var(--soft)", true]] : [])]));
+      c.addEventListener("pointerleave", hide); cells.append(c); }
+    const table = html("table", null, "events"), body = html("tbody"), top = html("tr"), thead = html("thead");
+    top.append(html("th", "Événement"), html("th", "Statut"), html("th", b.name), html("th", "professeur"), html("th", "action médiane")); thead.append(top);
+    for (const e of list) { const tr = html("tr", null, needed(e) ? "need" : ""), name = html("th", e.label); name.title = e.id;
+      tr.append(name, html("td", KIND[e.status], "kind"));
+      for (const src of [b.events, T]) { const v = share(src, e), td = html("td", v == null ? "–" : pct(v)); if (v) td.style.background = `rgb(var(--heat) / ${(v * .42).toFixed(2)})`; tr.append(td); }
+      const at = main && main.rates[e.id]; tr.append(html("td", at ? num(at[1]) : "–")); body.append(tr); }
+    table.append(thead, body); const wrap = html("div", null, "scroll"); wrap.append(table); box.append(head, wrap); return box;
+  }).filter(Boolean));
+}
+
 function draw() {
   const a = by[$("a").value], b = by[$("b").value], id = $("m").value;
   const shared = new Set(a.games.map(g => g.seed).filter(s => b.games.some(g => g.seed === s)));
@@ -175,12 +231,13 @@ function draw() {
   $("oneTitle").textContent = `Étape : ${NAME[id]}`;
   curves($("one"), parts.map(p => serie(...p, [id])), 1, pct, [0, .25, .5, .75, 1], NAME[id]);
   versions(a, b);
+  events(b);
 }
 
 const last = MODELS.at(-1), goal = last.goal, prev = by[DATA.reference] || MODELS.at(-2) || last;
 for (const [id, value] of [["a", prev.name], ["b", last.name]]) { for (const m of [...MODELS].reverse()) $(id).append(new Option(m.name, m.name)); $(id).value = value; }
 for (const i of IDS) $("m").append(new Option(NAME[i], i)); $("m").value = goal;
-for (const id of ["a", "b", "m"]) $(id).addEventListener("change", draw);
+for (const id of ["a", "b", "m", "evShow"]) $(id).addEventListener("change", draw);
 $("sub").textContent = `${MODELS.length} versions, ${num(MODELS.reduce((n, m) => n + m.games.length, 0))} parties jouées seul. Page créée le ${DATA.date}.`;
 const wins = last.games.filter(g => goal in g.milestones).length;
 $("hero").textContent = `${wins} / ${last.games.length}`;
