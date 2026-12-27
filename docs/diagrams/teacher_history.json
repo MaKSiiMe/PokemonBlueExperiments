@@ -138,7 +138,7 @@
  {
   "name": "Speedrun tips",
   "date": "2026-12-27",
-  "plot": true,
+  "plot": false,
   "runs": 18,
   "reached": {
    "beat_brock": 18,
@@ -163,6 +163,36 @@
    "beat_viridian_giovanni": 37900,
    "beat_lance": 43395,
    "beat_champion": 44960
+  }
+ },
+ {
+  "name": "Trainers, PP",
+  "date": "2026-12-27",
+  "plot": true,
+  "runs": 18,
+  "reached": {
+   "beat_brock": 18,
+   "beat_misty": 18,
+   "beat_lt_surge": 18,
+   "beat_erika": 18,
+   "beat_koga": 18,
+   "beat_sabrina": 18,
+   "beat_blaine": 18,
+   "beat_viridian_giovanni": 18,
+   "beat_lance": 18,
+   "beat_champion": 18
+  },
+  "median": {
+   "beat_brock": 4190,
+   "beat_misty": 12410,
+   "beat_lt_surge": 16255,
+   "beat_erika": 22635,
+   "beat_koga": 28225,
+   "beat_sabrina": 33195,
+   "beat_blaine": 35155,
+   "beat_viridian_giovanni": 36190,
+   "beat_lance": 42545,
+   "beat_champion": 43750
   }
  }
 ]

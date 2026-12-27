@@ -7,7 +7,7 @@ An AI that plays Pokémon Blue (Game Boy, 1996) from a new game, built in two pa
 
 | | Where it stands (December 2026) |
 | :--- | :--- |
-| **Teacher** | Beats the Champion in **18 of 18** games from a new game, 6 with each starter, in 44,960 actions (median) |
+| **Teacher** | Beats the Champion in **18 of 18** games from a new game, 6 with each starter, in 43,750 actions (median) |
 | **Student** | Reaches the 3rd badge (Lt. Surge) in **57 of 64** games on unseen seeds, with no script behind it |
 | **Next** | Relabel the student's games with the new teacher, then train it past the 3rd badge |
 
@@ -56,9 +56,10 @@ Battles were also trained with reinforcement learning (MaskablePPO on real emula
 | Dec 27, full route, first try | 10 | 8,645 | 33,620 | 62,160 | 82,560 | 3/10 |
 | Dec 27, on foot | 10 | 8,415 | 33,195 | 58,630 | 71,875 | 10/10 |
 | Dec 27, bicycle, Fly, Repels, bulk buying | 9 | 6,700 | 26,340 | 42,500 | 52,720 | 9/9 |
-| **Dec 27, speedrun tips** | 18 | 5,510 | 22,665 | 37,900 | 44,960 | 18/18 |
+| Dec 27, speedrun tips | 18 | 5,510 | 22,665 | 37,900 | 44,960 | 18/18 |
+| **Dec 27, road trainers, PP before leaders** | 18 | 4,190 | 22,635 | 36,190 | 43,750 | 18/18 |
 
-Median actions among the games that reach each milestone. The latest version needs **15 % fewer actions** than the previous one and 37 % fewer than the one on foot. It borrows from speedrunners: a Poké Doll replaces the whole Rocket Hideout, Brock and the Elite Four are fought at lower levels, and useful TMs are picked up on the way. The last two versions play the three starters in turn; earlier ones only played Bulbasaur. An action lasts 0.4 s, so a full game is about 5 hours of game time.
+Median actions among the games that reach each milestone. The latest version needs **39 % fewer actions** than the one on foot. It borrows from speedrunners: a Poké Doll replaces the whole Rocket Hideout, Brock is fought at a lower level, and useful TMs are picked up on the way. The last step barely changes the median (−3 %, within noise) but removes the very slow games: beating Brock now takes 6,140 actions at worst instead of 14,480. The last three versions play the three starters in turn; earlier ones only played Bulbasaur. An action lasts 0.4 s, so a full game is about 5 hours of game time.
 
 The chart is drawn by `scripts/plot_teacher_history.py` from the evaluation reports.
 
