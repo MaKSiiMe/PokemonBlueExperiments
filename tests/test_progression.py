@@ -116,7 +116,7 @@ def test_missing_requirements_name_the_blocker():
                 events |= 1 << EVENT_IDS[e]
     badges = (1 << sym.BIT_BOULDERBADGE) | (1 << sym.BIT_CASCADEBADGE)
     progress = Progress(events=events, badges=badges)
-    assert next_milestone(progress).id == "beat_lt_surge"
+    assert next_milestone(progress).id == "get_bike_voucher"      # en passant à Carmin
     assert missing_requirements(milestone("beat_lt_surge"), progress) == ["capacité CUT"]
     with_cut = dataclasses.replace(progress, abilities=Ability.CUT)
     assert missing_requirements(milestone("beat_lt_surge"), with_cut) == []
