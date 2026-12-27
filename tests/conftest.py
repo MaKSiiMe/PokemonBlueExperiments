@@ -7,6 +7,7 @@ Les tests qui ont besoin de la ROM ou d'un savestate sont sautés s'ils sont abs
 """
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,12 @@ INIT_STATE = STATES_DIR / '00_pallet_town.state'
 
 
 @pytest.fixture(scope='session')
-def rom_path():
+def rom_path(tmp_path_factory):
+    """Copie de la ROM : PyBoy écrit sa sauvegarde (.ram) à côté, et deux suites lancées
+    en parallèle se la liraient à moitié écrite (« No data »)."""
     if not ROM_PATH.exists():
         pytest.skip(f"ROM introuvable : {ROM_PATH}")
-    return str(ROM_PATH)
+    return shutil.copy(ROM_PATH, tmp_path_factory.mktemp("rom") / ROM_PATH.name)
 
 
 @pytest.fixture
