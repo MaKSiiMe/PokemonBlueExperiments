@@ -411,3 +411,15 @@ def test_a_is_not_pressed_while_the_start_menu_is_drawn(monkeypatch):
     wanted = iter(["start", "a", "a"])
     monkeypatch.setattr(skill, "_act", lambda _: next(wanted))
     assert [skill.act(state()) for _ in range(3)] == ["start", None, "a"]
+
+
+def test_item_skill_picks_the_floor_on_its_way(monkeypatch):
+    """Sylphe, vers le Ronflex : le panneau de l'ascenseur était pris pour le sac, sans fin."""
+    from pokeblue.skills import menus
+    skill = menus.UseItemSkill()
+    start = state(map_id=MAP_IDS["SILPH_CO_ELEVATOR"], x=3, y=1, bag=((ITEM_IDS["POKE_FLUTE"], 1),))
+    skill.start(Goal("use_item", {"map": "ROUTE_12", "item": "POKE_FLUTE", "squares": [(10, 61)]}), start)
+    skill.nav.menu_choice = "1F"
+    monkeypatch.setattr(menus, "detect_mode", lambda _: Mode.MENU)
+    monkeypatch.setattr(menus, "dialog_button", lambda _, choose=None: choose)
+    assert skill.act(start) == "1F"
