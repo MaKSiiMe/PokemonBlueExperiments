@@ -54,7 +54,7 @@ from pokeblue.knowledge.gen1_data import (
     SPECIES,
     TOGGLE_IDS,
 )
-from pokeblue.knowledge.maps import LAST_MAP, MapData, load_map, map_names, world_rules
+from pokeblue.knowledge.maps import LAST_MAP, MapData, MapObject, load_map, map_names, world_rules
 from pokeblue.knowledge.puzzles import puzzle
 from pokeblue.state import ram_symbols as sym
 
@@ -62,6 +62,9 @@ KNOWLEDGE_DIR = Path(__file__).parent
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 EDGE_OF = {"north": "up", "south": "down", "west": "left", "east": "right"}
 OUTSIDE_TILESETS = ("OVERWORLD", "PLATEAU")          # CheckIfInOutsideMap
+# Piste Cyclable : on n'y descend pas de vélo, donc pas de Surf (IsSurfingAllowed)
+CYCLING_ROAD = ("ROUTE_16", "ROUTE_17", "ROUTE_18")
+SLOPE = "ROUTE_17"                 # sans touche pressée, le vélo y redescend (home/overworld.asm)
 # Eau entraînée par le courant jusqu'à ce que deux rochers soient tombés dans les trous
 # (scripts/SeafoamIslandsB3F.asm, SeafoamIslandsB4F.asm).
 CURRENTS = {
@@ -194,6 +197,23 @@ def gates() -> tuple[dict, ...]:
 def block_events() -> tuple[dict, ...]:
     data = yaml.safe_load((KNOWLEDGE_DIR / "block_events.yaml").read_text(encoding="utf-8"))
     return tuple(data["block_events"])
+
+
+@dataclass(frozen=True)
+class RoadTrainer:
+    """Dresseur qui défie le joueur entré dans son champ de vision (trainer_sight.yaml)."""
+    event: int                           # levé une fois battu
+    map: str
+    object: MapObject
+    squares: tuple[Square, ...]
+
+
+@cache
+def road_trainers() -> tuple[RoadTrainer, ...]:
+    zones = yaml.safe_load((KNOWLEDGE_DIR / "trainer_sight.yaml").read_text(encoding="utf-8"))
+    return tuple(RoadTrainer(EVENT_IDS[event], zone["map"], load_map(zone["map"]).objects[zone["object"] - 1],
+                             tuple(Square(zone["map"], *sq) for sq in zone["squares"]))
+                 for event, zone in zones.items())
 
 
 @cache
@@ -402,6 +422,11 @@ class Navigator:
             self._grids[name] = MapGrid.build(name, self.progress, self._live.get(name))
         return self._grids[name]
 
+    def hidden(self, name: str, obj: MapObject) -> bool:
+        """Personnage absent de la carte à ce point de la partie."""
+        return any(t.object == obj.index and self.progress.object_hidden(t.toggle, t.initially_visible)
+                   for t in load_map(name).toggles)
+
     # ── Règles d'une case ─────────────────────────────────────────────────────
 
     def _is_water(self, ts: str, tile: int) -> bool:
@@ -420,7 +445,7 @@ class Navigator:
         if tile in self._passable[ts]:
             return True
         if self._is_water(ts, tile):
-            return bool(self.progress.abilities & Ability.SURF) and all(
+            return bool(self.progress.abilities & Ability.SURF) and grid.data.name not in CYCLING_ROAD and all(
                 self.progress.event(EVENT_IDS[e]) for e in CURRENTS.get(grid.data.name, ()))
         return tile in self._cut.get(ts, ()) and bool(self.progress.abilities & Ability.CUT)
 
@@ -442,9 +467,11 @@ class Navigator:
         on_water = self._is_water(ts, here)
         for name, (dx, dy) in DIRECTIONS.items():
             nx, ny = sq.x + dx, sq.y + dy
+            if name == "up" and sq.map == SLOPE:
+                continue
             if not data.in_bounds(nx, ny):
                 target = self._across_connection(data, sq, name)
-                if target is not None:
+                if target is not None and not (name == "up" and target.map == SLOPE):
                     yield target
                 continue
             there = grid.tile(nx, ny)

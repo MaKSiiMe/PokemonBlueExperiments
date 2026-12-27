@@ -57,16 +57,23 @@ class BaseSkill:
         self.steps = 0
         self.failure: str | None = None
         self.done = False
+        self.opening = False         # Start vient d'être pressé
 
     def start(self, goal: Goal, state: GameState) -> None:
         self.goal, self.steps, self.failure, self.done = goal, 0, None, False
+        self.opening = False
 
     def fail(self, reason: str) -> None:
         self.failure = reason
 
     def act(self, state: GameState) -> Button | None:
         self.steps += 1
-        return self._act(state)
+        button = self._act(state)
+        if self.opening and button == "a":
+            # Menu Start à moitié dessiné, pris pour un texte : A entrerait dans le Pokédex.
+            button = None
+        self.opening = button == "start"
+        return button
 
     def _act(self, state: GameState) -> Button | None:
         raise NotImplementedError

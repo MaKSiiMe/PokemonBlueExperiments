@@ -277,6 +277,8 @@ class NavigationSkill(BaseSkill):
             self.stuck += 1
         else:
             self.stuck = 0
+        if here != self.last_square:
+            self.no_path = 0
         self.last_square = here
 
         if self.stuck >= WARP_STUCK_LIMIT and self.path and here in self.path.squares:
@@ -293,12 +295,17 @@ class NavigationSkill(BaseSkill):
                 self._block_next(here)
                 self.stuck = 0
             self._replan(state)
+            if self.path is None and self.temp_blocked:
+                # La case jugée bloquée est le seul passage : un pas refusé juste après un
+                # combat, le plus souvent. On réessaie, sans attendre qu'elle se libère.
+                self.temp_blocked.clear()
+                self.no_path += STUCK_LIMIT
+                self._replan(state)
             if self.path is None:
                 self.no_path += 1
                 if self.no_path >= NO_PATH_PATIENCE and self.failure is None:
                     self.fail(f"aucun chemin vers {self.goal.get('map') or self.goal.get('maps')}")
                 return None
-            self.no_path = 0
 
         if here in self.targets:
             return self._arrive(state, self.targets[here])

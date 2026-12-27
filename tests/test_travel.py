@@ -11,14 +11,17 @@ from pokeblue.knowledge.gen1_data import ITEM_IDS, MAP_IDS, SPECIES, SPECIES_IDS
 from pokeblue.knowledge.maps import load_map
 from pokeblue.knowledge.navigation import bike_allowed, can_fly, fly_towns
 from pokeblue.knowledge.progression import milestone
+from pokeblue.knowledge.trainers import trainer_team
 from pokeblue.orchestrator.core import IDLE_LIMIT, Orchestrator
 from pokeblue.orchestrator.strategy import (
+    SEEK_TRIES,
     Strategy,
     fighters,
     helper_move,
     helper_species,
     outmatched,
     sellable,
+    short_of_pp,
 )
 from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import BattleSkill
@@ -303,6 +306,31 @@ def test_training_goes_where_the_level_comes_fastest():
     assert training("BULBASAUR", 6, "VIRIDIAN_CITY", 23, 26) in ("ROUTE_1", "ROUTE_2", "ROUTE_22")
 
 
+def rival_near(level: int, beaten=(), **kw):
+    exp = exp_for_level(SPECIES[SPECIES_IDS["VENUSAUR"]].growth_rate, level)
+    here = state(map_id=MAP_IDS["ROUTE_13"], x=51, y=10, event_flags=sum(1 << e for e in beaten),
+                 party=[dataclasses.replace(mon("VENUSAUR", level=level), exp=exp)], **kw)
+    return Strategy().trainer_to_fight(here, level + 3)
+
+
+def test_trains_against_road_trainers_weaker_than_the_team():
+    """Une Route 13 pleine de dresseurs de niveau 29 vaut mieux que son herbe."""
+    first = rival_near(38)
+    assert first is not None and first.map == "ROUTE_13"
+    second = rival_near(38, beaten=[first.event])
+    assert second is not None and second.event != first.event
+    weak = rival_near(20)
+    assert weak is None or max(m.level for m in trainer_team(*weak.object.trainer)) < 20
+
+
+def test_a_trainer_who_does_not_react_is_left_alone():
+    strategy, exp = Strategy(), exp_for_level(SPECIES[SPECIES_IDS["VENUSAUR"]].growth_rate, 38)
+    party = [dataclasses.replace(mon("VENUSAUR", level=38), exp=exp)]
+    first = strategy.trainer_to_fight(state(map_id=MAP_IDS["ROUTE_13"], x=51, y=10, party=party), 41)
+    seen = state(map_id=MAP_IDS[first.map], x=first.squares[0].x, y=first.squares[0].y, party=party)
+    assert strategy.trainer_to_fight(seen, 41) != first
+
+
 def test_never_trains_in_the_safari_zone_nor_against_stronger_types():
     assert not training("VENUSAUR", 45, "FUCHSIA_CITY", 19, 28).startswith("SAFARI_ZONE")
     assert wild_danger("DIGLETTS_CAVE", mon("PIKACHU").types) > wild_danger("DIGLETTS_CAVE", mon("PIDGEY").types)
@@ -353,3 +381,34 @@ def test_a_message_on_the_border_of_two_maps_is_closed():
     orch = Orchestrator()
     pressed = [orch.step(state(**border)) for _ in range(IDLE_LIMIT)]
     assert pressed == [None] * (IDLE_LIMIT - 1) + ["b"]         # on attend, mais jamais sans fin
+
+
+def test_league_shopping_waits_for_the_level():
+    """Au moindre gain, il quittait son entraînement pour une seule potion au Plateau Indigo."""
+    def shop(level: int) -> str | None:
+        events = (1 << sym.NUM_EVENTS) - 1
+        here = state(map_id=MAP_IDS["INDIGO_PLATEAU_LOBBY"], x=7, y=8, money=9000, event_flags=events,
+                     party=[mon("VENUSAUR", level=level)], bag=((ITEM_IDS["HYPER_POTION"], 9), (ITEM_IDS["REVIVE"], 3)))
+        goal = Strategy().shopping_goal(here, milestone("beat_lorelei"))
+        return goal and goal["item"]
+
+    assert shop(60) == "FULL_RESTORE"
+    assert shop(45) is None
+
+
+def test_gives_up_on_a_trainer_it_cannot_get_closer_to():
+    strategy, exp = Strategy(), exp_for_level(SPECIES[SPECIES_IDS["VENUSAUR"]].growth_rate, 38)
+    here = state(map_id=MAP_IDS["ROUTE_13"], x=51, y=10,
+                 party=[dataclasses.replace(mon("VENUSAUR", level=38), exp=exp)])
+    asked = [strategy.trainer_to_fight(here, 41) for _ in range(SEEK_TRIES + 2)]
+    assert asked[0] == asked[SEEK_TRIES] and asked[-1] != asked[0]
+
+
+def test_the_move_that_matters_needs_pp_before_a_leader():
+    """Pierre : arrivé sans PP de Flammèche, Reptincel griffait un Onix à 2 PV par coup."""
+    def short(ember: int, scratch: int = 30) -> bool:
+        lead = mon("CHARMELEON", level=18, moves=("SCRATCH", "EMBER"), pp=(scratch, ember, 0, 0), attack=32, special=32)
+        return short_of_pp(state(party=[lead]), milestone("beat_brock"))
+
+    assert short(0) and short(4)
+    assert not short(25) and not short(25, scratch=0)

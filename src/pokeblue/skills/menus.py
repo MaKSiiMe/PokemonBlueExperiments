@@ -417,7 +417,7 @@ class UseItemSkill(Navigating, BaseSkill):
         self.nav = NavigationSkill()
         self.nav.start(Goal("navigate", {"map": goal["map"], "squares": goal["squares"]}), state)
         self.item = ITEM_IDS[goal["item"]]
-        self.used = False
+        self.used = self.arrived = False
 
     def _act(self, state: GameState) -> Button | None:
         mode = detect_mode(state)
@@ -436,9 +436,12 @@ class UseItemSkill(Navigating, BaseSkill):
             if not state.item_count(self.item):
                 self.fail(f"{self.goal['item']} absent du sac")
                 return None
+            self.arrived = True
             return "start"
         if mode is Mode.DIALOG:
             return "a"
+        if not self.arrived:                                 # en chemin : panneau d'ascenseur…
+            return dialog_button(state, choose=self.menu_choice)
         screen = Screen(state.tilemap)
         menu = read_menu(screen)
         if menu is None:

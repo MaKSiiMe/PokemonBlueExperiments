@@ -28,6 +28,11 @@ def exp_yield(species: str, level: int) -> int:
     return SPECIES[SPECIES_IDS[species]].base_exp * level // 7
 
 
+def trainer_exp(team) -> int:
+    """Expérience d'un dresseur battu : moitié plus que des Pokémon sauvages (BoostExp)."""
+    return sum(exp_yield(mon.name, mon.level) * 3 // 2 for mon in team)
+
+
 def wild_exp(map_name: str) -> float:
     """Expérience moyenne d'une rencontre à pied sur cette carte."""
     return sum(chance * exp_yield(species, level) for chance, (level, species)

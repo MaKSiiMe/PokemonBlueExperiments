@@ -336,6 +336,7 @@ milestones:
     requires: {milestones: [wake_snorlax]}
     target: {map: FUCHSIA_GYM, trainer: {class: KOGA, party: 1}}
     completes_when: {events: [EVENT_BEAT_KOGA], badges: [SOULBADGE]}
+    recommended_level: 40       # 43, son niveau : 600 actions de plus, sans moins de défaites (18 parties)
 
   - id: get_hm03_surf
     description: Trouver la CS03 Surf au fond du Parc Safari (entrée ¥500)
@@ -488,9 +489,9 @@ milestones:
     description: "Battre Olga (Route 23 et Route Victoire : Surf et Force)"
     requires: {milestones: [beat_viridian_giovanni, get_hm04_strength], abilities: [SURF, STRENGTH]}
     target: {map: LORELEIS_ROOM, trainer: {class: LORELEI, party: 1}}
-    # 3 sous le niveau de son équipe : l'entraînement coûtait plus cher que les défaites évitées
-    # (médiane de 9 fins de partie : 5 851 actions contre 8 831 ; pas mieux au niveau 50).
-    recommended_level: 53
+    # 1 sous le niveau de son équipe. Sur 18 fins de partie : autant d'actions qu'au niveau 53
+    # (6 973 contre 7 225 en moyenne) et deux fois moins de défaites ; plus lent au niveau 57.
+    recommended_level: 55
     completes_when: {events: [EVENT_BEAT_LORELEIS_ROOM_TRAINER_0]}
 
   - id: beat_bruno

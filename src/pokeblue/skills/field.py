@@ -118,6 +118,11 @@ def grass_squares(map_name: str) -> list[tuple[int, int]]:
             if data.tile(x, y) == grass]
 
 
+# Autour des fossiles, plus aucune rencontre une fois leur gardien battu
+# (MtMoonB2FFossilAreaCoords, scripts/MtMoonB2F.asm).
+NO_ENCOUNTERS = {"MT_MOON_B2F": {(x, y) for x in range(11, 15) for y in range(5, 9)}}
+
+
 def cave_squares(state: GameState, map_name: str) -> list[tuple[int, int]]:
     """Cases d'une grotte où marcher suffit pour rencontrer des Pokémon : sans herbe, tout
     le sol compte (TryDoWildEncounter). Limité aux grottes : la Tour a ses spectres, le
@@ -127,7 +132,7 @@ def cave_squares(state: GameState, map_name: str) -> list[tuple[int, int]]:
         return []
     nav = Navigator.from_state(state)
     grid, floor = nav.grid(map_name), nav.passable(map_name)
-    exits = {(w.x, w.y) for w in data.warps} | set(holes().get(map_name, ()))
+    exits = {(w.x, w.y) for w in data.warps} | set(holes().get(map_name, ())) | NO_ENCOUNTERS.get(map_name, set())
     return [(x, y) for y in range(data.square_height) for x in range(data.square_width)
             if (x, y) not in exits and data.tile(x, y) in floor and nav.enterable(grid, x, y)]
 

@@ -40,15 +40,17 @@ Règles, dans l'ordre, réévaluées à chaque point de décision :
 1. options du jeu (texte rapide, sans animations de combat, style SET), puis, équipe vide,
    le starter ;
 2. dans les salles de la Ligue (sans retour) → Rappel ou soin du sac entre deux combats ;
-   ailleurs, PV d'un combattant sous 50 %, Pokémon K.O. ou moins de 3 PP offensifs →
+   ailleurs, PV d'un combattant sous 50 %, Pokémon K.O. ou moins de 3 PP offensifs, ou PP utiles
+   contre le champion presque épuisés (`short_of_pp`) →
    infirmière la plus proche **à qui l'on peut parler** (seuil relevé à 90 % juste avant
    un combat de jalon si elle est à moins de 60 cases) ;
 3. CS dans le sac + badge, ou CT utile à un combattant (`TMS`) → l'apprendre ; réserve de soins
    entamée → boutique la plus proche qui en vend (`data/items/marts.asm`), en vendant ce
-   que l'agent n'utilise jamais ; avant la Ligue : 3 Rappels et jusqu'à 20 Guérisons ;
+   que l'agent n'utilise jamais ; avant la Ligue, une fois au niveau : 3 Rappels et jusqu'à 20 Guérisons ;
    6 Repousses si un vendeur est à moins de 40 cases ; CS que personne ne peut apprendre
    (Vol, ou Coupe avec Carapuce) → capturer un porteur dans l'herbe la plus proche ;
-4. niveau maximal sous le niveau conseillé du jalon (`required_level`) → entraînement
+4. niveau maximal sous le niveau conseillé du jalon (`required_level`) → dresseur
+   de route moins fort (`trainer_to_fight`) s'il rapporte plus par action, sinon entraînement
    dans l'herbe ou la grotte où ce niveau sera atteint le plus vite : trajet (Vol compris),
    expérience moyenne d'une rencontre, soins ; jamais là où les sauvages sont trop forts.
    Avant la Ligue, les Super Bonbons passent d'abord ;
@@ -106,36 +108,63 @@ attend 0 à 600 frames tirées de sa graine : le générateur aléatoire du jeu 
 chaque frame, donc rencontres, dégâts et coups critiques diffèrent d'un run à l'autre.
 Une action dure 24 frames (0,4 s de jeu).
 
-### Résultats (2026-12-27, 18 runs, graines 900 à 917, six parties par starter)
+### Résultats (2026-12-27, 18 runs, graines 1200 à 1217, six parties par starter)
 
 **18 parties sur 18 battent le Champion** depuis la nouvelle partie, sans intervention :
-44 960 actions en médiane (40 720 à 50 990), soit environ 5 h de jeu, et 25 minutes de
-calcul. La version précédente (graines 500 à 508) demandait 52 720 actions : 15 % de moins.
+43 750 actions en médiane (42 190 à 48 080), soit un peu moins de 5 h de jeu, et 15 minutes
+de calcul.
+
+La version précédente (graines 900 à 917) demandait 44 960 actions. L'écart de vitesse est
+faible : −3 % en médiane, −1,5 % en moyenne (44 580 ± 470 contre 45 280 ± 630), dans le
+bruit. Le vrai gain est la régularité : 48 080 actions au pire contre 50 990, 6 140 au pire
+pour Pierre contre 14 480, et 4 échecs rattrapés par partie contre 16.
 
 | starter | Champion battu | actions : médiane (min–max) | avant | équipe K.O. par partie |
 |---|---|---|---|---|
-| Bulbizarre | 6/6 | 45 901 (43 311–50 991) | 52 721 | 6 (3–8) |
-| Salamèche | 6/6 | 45 876 (42 351–49 311) | 49 231 | 6 (4–8) |
-| Carapuce | 6/6 | 44 916 (40 721–46 851) | 55 491 | 3,5 (2–6) |
+| Bulbizarre | 6/6 | 46 436 (43 721–47 791) | 45 901 | 6 (3–8) |
+| Salamèche | 6/6 | 43 691 (42 191–48 081) | 45 876 | 4 (3–9) |
+| Carapuce | 6/6 | 43 236 (42 661–43 781) | 44 916 | 4 (3–8) |
 
 | jalon | actions : médiane (min–max) | avant |
 |---|---|---|
-| beat_brock — Badge Roche | 5 510 (2 770–14 480) | 6 700 |
-| beat_misty — Badge Cascade | 12 820 (8 200–20 830) | 15 290 |
-| beat_lt_surge — Badge Foudre | 17 840 (14 360–26 820) | 20 540 |
-| beat_erika — Badge Prisme | 22 670 (19 490–30 290) | 26 340 |
-| beat_koga — Badge Âme | 29 760 (24 870–36 740) | 34 240 |
-| beat_sabrina — Badge Marais | 34 850 (30 620–40 980) | 39 870 |
-| beat_blaine — Badge Volcan | 36 950 (32 350–42 780) | 41 610 |
-| beat_viridian_giovanni — Badge Terre | 37 900 (33 280–43 860) | 42 500 |
-| beat_lance | 43 400 (37 480–50 210) | 51 080 |
-| beat_champion | 44 960 (40 720–50 990) | 52 720 |
+| beat_brock — Badge Roche | 4 190 (2 780–6 140) | 5 510 |
+| beat_misty — Badge Cascade | 12 410 (9 030–18 820) | 12 820 |
+| beat_lt_surge — Badge Foudre | 16 260 (13 960–23 430) | 17 840 |
+| beat_erika — Badge Prisme | 22 640 (19 510–28 800) | 22 670 |
+| beat_koga — Badge Âme | 28 230 (25 370–33 320) | 29 760 |
+| beat_sabrina — Badge Marais | 33 200 (31 210–38 780) | 34 850 |
+| beat_blaine — Badge Volcan | 35 160 (33 170–41 220) | 36 950 |
+| beat_viridian_giovanni — Badge Terre | 36 190 (34 180–42 340) | 37 900 |
+| beat_lance | 42 550 (39 270–47 040) | 43 400 |
+| beat_champion | 43 750 (42 190–48 080) | 44 960 |
 
-Les graines 500 à 508 ont servi aux réglages. Deux séries de contrôle (600 et 700) ont
-ensuite fait 8 sur 9 chacune, et leurs deux blocages sont corrigés : l'attaque à oublier
-était choisie pour le Pokémon au combat au lieu de celui qui apprenait, et un objet
-facultatif devenu inaccessible était cherché sans fin. Les graines 900 à 917 n'avaient
-jamais servi.
+Ces graines ont été jouées deux fois : la première a révélé la pente de la Piste Cyclable,
+et sa correction n'a changé que la graine 1213 (51 921 → 43 191). Trois séries intermédiaires
+(1000, 1100 et de nouveau 900) ont aussi fait 18 sur 18.
+
+### Ce que les parties lentes ont révélé
+
+| cause | coût avant correction |
+|---|---|
+| Arriver devant Pierre sans PP de Flammèche | 2 parties : 16 251 → 5 131 et 16 701 → 6 071 actions |
+| S'entraîner dans la salle des fossiles, où le jeu coupe les rencontres | 18 000 actions |
+| Vouloir remonter la Piste Cyclable, ou y surfer | 6 000 actions, ou partie bloquée |
+| S'envoler acheter une Guérison dès 3 000 ₽ pendant l'entraînement d'avant-Ligue | environ 300 actions par aller-retour |
+| Un pas refusé après un combat, dans un passage étroit | 30 actions, une dizaine de fois par partie |
+| Appuyer sur A avant que le menu Start soit dessiné (Pokédex) | 80 à 120 actions |
+
+### Réglages mesurés
+
+18 parties par réglage, depuis les mêmes sauvegardes (9 pour les dresseurs et Sylphe).
+
+| réglage | effet | décision |
+|---|---|---|
+| Koga au niveau 40 au lieu de 43 | −600 actions (± 114) | gardé |
+| Ligue au niveau 55 au lieu de 53 | autant d'actions, K.O. d'équipe 22 → 11 | gardé |
+| S'entraîner contre les dresseurs proches | −4 %, dans le bruit | gardé |
+| Contourner les dresseurs | environ +4 700 actions : l'expérience perdue se rattrape dans l'herbe | écarté |
+| Sylphe avant Koga | −2 %, dans le bruit | écarté |
+| Ondine au niveau 19 ou 24 au lieu de 21 | +360 et +600 actions | écarté |
 
 ### Astuces reprises des speedrunners
 
@@ -144,7 +173,7 @@ Chacune a été vérifiée dans pokered, puis les principales mesurées avec et 
 | astuce | effet mesuré |
 |---|---|
 | Pierre au niveau 9 (Carapuce) ou 10 (Bulbizarre) au lieu de 14 | jusqu'au badge, 4 parties : 6 390 → 2 840 et 8 075 → 6 335 |
-| Ligue au niveau 53 au lieu de 56 | de Giovanni au Champion, 9 parties : 8 831 → 5 851 |
+| Ligue au niveau 53 au lieu de 56 (55 depuis) | de Giovanni au Champion, 9 parties : 8 831 → 5 851 |
 | Ultimapoing et Plaquage pour Salamèche | de Pierre au Major Bob, 3 parties : −20 % |
 | Poképoupée contre l'Ossatueur, sans Scope Sylphe | tout le Repaire Rocket évité |
 | Poubelles de Carmin selon le vrai tirage du jeu | environ une chance sur deux par essai au lieu d'une sur seize |
@@ -158,10 +187,11 @@ Références : [routes des speedrunners](https://pokemon-speedrunning.github.io/
 
 ### Où la baseline perd encore du temps
 
-Plus aucun arrêt sur cette série, mais environ 16 échecs rattrapés par partie :
+Plus aucun arrêt sur cette série. Les 4 échecs notés par partie sont surtout des scènes du jeu,
+sans coût :
 
-- **Couloirs étroits avec PNJ ou dresseurs** (Route 24 surtout) : « aucun chemin » tant que
-  le passage est occupé. Rattrapé par la patience de replanification.
+- **Super Bonbon qui apprend une attaque** (Salamèche, niveau 55) : 200 actions perdues dans
+  les menus, 2 parties sur 18.
 - **Combats de dresseurs** : environ 35 % des actions, presque toutes des messages, des
   barres de PV et des attaques à coups multiples que le jeu impose.
 - **Défaites contre un type défavorable** : Ondine pour Salamèche, Érika pour Carapuce, et

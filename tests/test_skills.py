@@ -29,6 +29,7 @@ from pokeblue.orchestrator.strategy import (
 from pokeblue.skills.base import BaseSkill, Goal, SkillStatus
 from pokeblue.skills.battle import BattleSkill, ScriptedBattlePolicy, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
+from pokeblue.skills.field import cave_squares
 from pokeblue.skills.menu_reader import read_menu
 from pokeblue.skills.menus import bag_button, item_label, quick_options
 from pokeblue.skills.moves import crit_factor, move_power, slot_to_forget, worth_learning
@@ -385,3 +386,39 @@ def test_orchestrator_waits_while_the_map_is_changing():
     """La carte change une image avant les coordonnées : décider là faisait planter."""
     s = state(party=[mon(hp=5)], map_id=MAP_IDS["CERULEAN_TRASHED_HOUSE"], x=30, y=30)
     assert Orchestrator(Strategy()).step(s) is None
+
+
+def test_only_way_is_retried_after_a_refused_step():
+    """Le pont de la Route 24, dresseur battu à côté : un pas refusé ne ferme pas le passage."""
+    nav = NavigationSkill()
+    here = state(map_id=MAP_IDS["ROUTE_24"], x=10, y=25, sprites=((1, 11, 25), (2, 10, 28)))
+    nav.start(Goal("navigate", {"map": "BILLS_HOUSE"}), here)
+    assert [nav.act(here) for _ in range(8)] == ["up"] * 8
+
+
+def test_never_trains_where_the_game_turns_encounters_off():
+    """Mont Sélénite, salle des fossiles : 18 000 actions sans un seul combat."""
+    here = state(map_id=MAP_IDS["MT_MOON_B2F"], x=12, y=8)
+    squares = set(cave_squares(here, "MT_MOON_B2F"))
+    assert squares and not squares & {(x, y) for x in range(11, 15) for y in range(5, 9)}
+
+
+def test_a_is_not_pressed_while_the_start_menu_is_drawn(monkeypatch):
+    """Pris pour un texte, le menu à moitié dessiné recevait un A : Pokédex, puis 120 actions perdues."""
+    skill = BaseSkill()
+    skill.start(Goal("field_move"), state())
+    wanted = iter(["start", "a", "a"])
+    monkeypatch.setattr(skill, "_act", lambda _: next(wanted))
+    assert [skill.act(state()) for _ in range(3)] == ["start", None, "a"]
+
+
+def test_item_skill_picks_the_floor_on_its_way(monkeypatch):
+    """Sylphe, vers le Ronflex : le panneau de l'ascenseur était pris pour le sac, sans fin."""
+    from pokeblue.skills import menus
+    skill = menus.UseItemSkill()
+    start = state(map_id=MAP_IDS["SILPH_CO_ELEVATOR"], x=3, y=1, bag=((ITEM_IDS["POKE_FLUTE"], 1),))
+    skill.start(Goal("use_item", {"map": "ROUTE_12", "item": "POKE_FLUTE", "squares": [(10, 61)]}), start)
+    skill.nav.menu_choice = "1F"
+    monkeypatch.setattr(menus, "detect_mode", lambda _: Mode.MENU)
+    monkeypatch.setattr(menus, "dialog_button", lambda _, choose=None: choose)
+    assert skill.act(start) == "1F"
