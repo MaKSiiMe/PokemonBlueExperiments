@@ -69,6 +69,22 @@ def test_publish_skips_unchanged_and_replaces_changed(tmp_path, monkeypatch):
     assert deleted == ["id0"]
 
 
+def test_evaluations_named_by_seeds_are_published(tmp_path):
+    part = {"accuracy": 0.9, "loss": 0.1}
+    for name in ("obs", "obs-temoin"):
+        folder = tmp_path / "runs/student" / name
+        folder.mkdir(parents=True)
+        (folder / "metrics.json").write_text(json.dumps({
+            "config": {"data": ["d"], "train_seeds": [0]}, "history": [{"epoch": 1, "train": part, "val": part}]}))
+    evals = tmp_path / "logs/eval/student"
+    evals.mkdir(parents=True)
+    (evals / "obs-10-11.json").write_text(json.dumps([{"milestones": {"get_starter": 200}}, {"milestones": {}}]))
+    (evals / "obs-temoin-10-11.json").write_text(json.dumps([{"milestones": {"get_starter": 200}}]))
+    parties = {r.name: {k: v for k, v, _ in r.metrics} for r in track.student_records(tmp_path)}
+    assert parties["obs"]["graines_10-11/get_starter"] == 0.5
+    assert parties["obs-temoin"]["graines_10-11/parties"] == 1      # pas mélangé avec « obs »
+
+
 def test_track_needs_a_server(tmp_path, monkeypatch):
     import argparse
     monkeypatch.chdir(tmp_path)
