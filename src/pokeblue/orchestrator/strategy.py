@@ -24,6 +24,7 @@ l'overworld après une scène ou un combat).
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from pokeblue.knowledge.experience import exp_for_level, wild_danger, wild_exp, wild_share
@@ -54,7 +55,6 @@ from pokeblue.knowledge.navigation import (
 from pokeblue.knowledge.progression import (
     Milestone,
     missing_requirements,
-    next_milestone,
     open_milestones,
     required_level,
     rival_starter_name,
@@ -63,7 +63,8 @@ from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import HEALING_ITEMS, healing_item
 from pokeblue.skills.field import cave_squares, grass_squares, nurse_squares
 from pokeblue.skills.menus import quick_options
-from pokeblue.skills.navigation import FLY_COST, REPELS
+from pokeblue.skills.moves import move_power
+from pokeblue.skills.navigation import FLY_COST, REPELS, facing_squares
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
 
@@ -155,9 +156,7 @@ def outmatched(state: GameState, m: Milestone) -> bool:
 
 def strong_pp(mon) -> int:
     """PP restants des attaques qui comptent : au moins la moitié des dégâts de la meilleure."""
-    def value(move: int) -> float:
-        return MOVES[move].power * (1.5 if MOVES[move].type in mon.types else 1.0)
-    damaging = [(value(m), pp) for m, pp in zip(mon.moves, mon.pp, strict=True) if m and is_damaging(m)]
+    damaging = [(move_power(m, mon), pp) for m, pp in zip(mon.moves, mon.pp, strict=True) if m and is_damaging(m)]
     best = max((v for v, _ in damaging), default=0)
     return sum(pp for v, pp in damaging if v >= best / 2)
 
@@ -167,7 +166,13 @@ FIGHTER_BASE = 400                   # total des statistiques de base (Roucool 2
 HELPER_MOVES = (FIELD_MOVES[Ability.CUT], FLY)
 HELPER_BALLS = ("POKE_BALL", "GREAT_BALL")
 EASY_CATCH = 190                     # taux de capture : environ une Poké Ball sur trois à pleins PV
-TMS = {"TM_THUNDERBOLT": "ZAPDOS"}    # CT gardées, et pour qui
+# CT gardées, et pour qui
+CHARMANDER_LINE = ("CHARMANDER", "CHARMELEON", "CHARIZARD")
+SQUIRTLE_LINE = ("SQUIRTLE", "WARTORTLE", "BLASTOISE")
+TMS = {"TM_THUNDERBOLT": ("ZAPDOS",), "TM_MEGA_PUNCH": CHARMANDER_LINE + SQUIRTLE_LINE,
+       "TM_BODY_SLAM": ("BULBASAUR", "IVYSAUR", "VENUSAUR", *CHARMANDER_LINE, *SQUIRTLE_LINE),
+       "TM_BUBBLEBEAM": SQUIRTLE_LINE, "TM_BLIZZARD": SQUIRTLE_LINE, "TM_EARTHQUAKE": ("CHARIZARD", "BLASTOISE")}
+CANDY = "RARE_CANDY"                 # gardé pour la Ligue, où un niveau coûte le plus de combats
 OUTMATCHED_UNTIL = 40                # au-delà, un niveau coûte plus cher qu'une défaite
 MIN_STRONG_PP = 3                    # en dessous, retour au Centre
 # Coût d'un entraînement, en actions (mesuré avec les options rapides)
@@ -177,7 +182,8 @@ CATCH_TRIES = 3                      # rencontres de l'espèce avant une capture
 FAR = 300                            # Centre inaccessible à pied (Vol, défaite)
 STRONG_ITEMS = ("FULL_RESTORE", "MAX_POTION", "HYPER_POTION")
 REVIVES = ("REVIVE", "MAX_REVIVE")
-KEPT_ITEMS = {*HEALING_ITEMS, *REVIVES, *REPELS, "FRESH_WATER", "SODA_POP", "LEMONADE", "RARE_CANDY"}
+KEPT_ITEMS = {*HEALING_ITEMS, *REVIVES, *REPELS, "FRESH_WATER", "SODA_POP", "LEMONADE", "RARE_CANDY",
+              "POKE_DOLL"}
 
 
 LEAGUE_ROOMS = ("LORELEIS_ROOM", "BRUNOS_ROOM", "AGATHAS_ROOM", "LANCES_ROOM", "CHAMPIONS_ROOM")
@@ -187,20 +193,28 @@ def sellable(state: GameState) -> list[str]:
     """Objets du sac que la baseline n'utilise jamais et qui se vendent (ITEM_PRICES)."""
     names = [ITEMS[item] for item, qty in state.bag if qty and item in ITEMS]
     wanted = set(HELPER_BALLS) if helper_move(state) else set()
-    wanted |= {tm for tm, name in TMS.items()
-              if not any(SPECIES[mon.species].name == name and MOVE_IDS[tm.removeprefix("TM_")] in mon.moves
-                         for mon in state.party)}
+    wanted |= {tm for tm in TMS if not _taught(state, tm)}
     return [n for n in names if ITEM_PRICES.get(n) and n not in KEPT_ITEMS | wanted]
 
 
+def _taught(state: GameState, tm: str) -> bool:
+    return any(SPECIES[mon.species].name in TMS[tm] and MOVE_IDS[tm.removeprefix("TM_")] in mon.moves
+               for mon in state.party)
+
+
 def tm_to_teach(state: GameState) -> Goal | None:
-    for tm, name in TMS.items():
+    for tm, names in TMS.items():
         move = tm.removeprefix("TM_")
-        index = next((i for i, mon in enumerate(state.party) if SPECIES[mon.species].name == name
-                      and MOVE_IDS[move] not in mon.moves), None)
-        if index is not None and state.item_count(ITEM_IDS[tm]):
+        index = next((i for i, mon in enumerate(state.party) if SPECIES[mon.species].name in names), None)
+        if index is not None and state.item_count(ITEM_IDS[tm]) and not _taught(state, tm):
             return Goal("teach", {"item": tm, "move": move, "party_index": index})
     return None
+
+
+def unseen_ghosts(state: GameState) -> bool:
+    """Tour Pokémon sans le Scope Sylphe : les sauvages sont des spectres que l'on ne peut
+    pas attaquer (IsGhostBattle), il n'y a qu'à fuir."""
+    return _here(state).startswith("POKEMON_TOWER") and not state.item_count(ITEM_IDS["SILPH_SCOPE"])
 
 
 def _here(state: GameState) -> str:
@@ -262,6 +276,7 @@ class Strategy:
     def __init__(self, config: StrategyConfig | None = None) -> None:
         self.config = config or StrategyConfig()
         self.defeats: Counter[str] = Counter()          # jalon → combats de dresseur perdus
+        self._reach: dict[tuple, bool] = {}             # objets facultatifs encore accessibles
         self._training: tuple[tuple, str | None] | None = None
 
     def defeated(self, state: GameState) -> None:
@@ -272,15 +287,30 @@ class Strategy:
     def milestone(self, state: GameState) -> Milestone | None:
         """Premier jalon ouvert. Contre un adversaire qui a l'avantage du type, on fait
         d'abord ce qui reste faisable ailleurs : l'expérience y est meilleure que dans l'herbe."""
-        first = next_milestone(state)
+        first = next(self._open(state), None)
         if first is not None and first.cost > state.money:       # faire d'abord ce qui rapporte
-            first = next((m for m in open_milestones(state) if m.cost <= state.money), first)
+            first = next((m for m in self._open(state) if m.cost <= state.money), first)
         if first is None or not state.party or not outmatched(state, first) \
                 or max_level(state) >= self.target_level(state, first):
             return first
         progress = Progress.from_state(state)
-        return next((m for m in open_milestones(progress)
+        return next((m for m in self._open(state)
                      if m.cost <= state.money and not outmatched(state, m) and not missing_requirements(m, progress)), first)
+
+    def _open(self, state: GameState) -> Iterator[Milestone]:
+        """Jalons ouverts, sans les objets facultatifs que l'on ne peut plus atteindre : après
+        un soin à Azuria, les corniches interdisent de revenir au Mont Sélénite."""
+        return (m for m in open_milestones(state) if not m.pickup or self._within_reach(state, m))
+
+    def _within_reach(self, state: GameState, m: Milestone) -> bool:
+        key = (m.id, state.map_id, state.x, state.y, state.event_flags)
+        if key not in self._reach:
+            nav = Navigator.from_state(state)
+            obj = next(o for o in load_map(m.target_map).objects if o.name == m.approach["object"])
+            squares = facing_squares(nav, m.target_map, obj.x, obj.y)
+            path, lever = nav.reach(Square(_here(state), state.x, state.y), squares.__contains__)
+            self._reach[key] = path is not None or lever is not None
+        return self._reach[key]
 
     def target_level(self, state: GameState, m: Milestone) -> int:
         margin = self.config.train_margin + (self.config.outmatched_margin if outmatched(state, m) else 0)
@@ -313,6 +343,9 @@ class Strategy:
             return helper
         level = self.target_level(state, m)
         if max_level(state) < level:
+            if m.target_map in LEAGUE_ROOMS and state.item_count(ITEM_IDS[CANDY]):
+                lead = max(range(len(state.party)), key=lambda i: state.party[i].level)
+                return Goal("medicine", {"item": CANDY, "party_index": lead})
             grass_map = self.training_map(state, until=level)
             if grass_map:
                 return Goal("train", {"map": grass_map, "until_level": level,
@@ -323,7 +356,7 @@ class Strategy:
         """Repousse utile : on se déplace, au niveau voulu, sans rien chercher à capturer."""
         m = self.milestone(state)
         return goal.kind != "train" and helper_move(state) is None and m is not None \
-            and max_level(state) >= self.target_level(state, m)
+            and (max_level(state) >= self.target_level(state, m) or unseen_ghosts(state))
 
     def helper_goal(self, state: GameState, m: Milestone) -> Goal | None:
         """Capturer un porteur de CS : acheter des Balls, puis arpenter l'herbe la plus proche."""
@@ -365,7 +398,8 @@ class Strategy:
         helper = helper_move(state)
         if catch is None and helper:
             catch = [helper_species(helper), HELPER_BALLS]
-        return Goal("battle", {"catch": catch, "flee_wild": self.config.flee_when_ready and ready and not scripted,
+        return Goal("battle", {"catch": catch, "flee_wild": unseen_ghosts(state) or (
+                                   self.config.flee_when_ready and ready and not scripted),
                                "heal_below": self.config.battle_heal_below,
                                "flee_below": self.config.flee_below})
 

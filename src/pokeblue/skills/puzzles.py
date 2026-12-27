@@ -46,8 +46,8 @@ class TrashCanMemory:
         if self.first is None:
             cans = range(0, len(self.index), 2 if self.even else 1)
         else:
-            cans = [*self.data["second_lock_candidates"][self.first], self.data["second_lock_bug_can"]]
-        return [c for c in cans if c not in self.tried and c != self.first]
+            cans = self.data["second_lock_candidates"][self.first]
+        return [c for c in cans if c not in self.tried]
 
     def update(self, state: GameState) -> None:
         if state.map_id != self.map_id:

@@ -76,7 +76,10 @@ def test_plan_locks_are_covered():
                      "get_card_key", "beat_lorelei", "beat_champion"):
         assert required in ids
     assert milestone("get_hm05_flash").optional
-    assert milestone("beat_ghost_marowak").requires == {"items": ["SILPH_SCOPE"]}
+    # La Poképoupée remplace le Scope Sylphe : le Repaire Rocket n'est plus un passage obligé.
+    marowak = milestone("beat_ghost_marowak")
+    assert "get_poke_doll" in marowak.requires_milestones and not marowak.requires
+    assert all(milestone(m).optional for m in ("find_rocket_hideout", "get_lift_key", "beat_hideout_giovanni"))
     lorelei = milestone("beat_lorelei").requires_abilities
     assert Ability.SURF in lorelei and Ability.STRENGTH in lorelei
 
@@ -99,10 +102,26 @@ def test_story_targets_are_reachable_in_order():
 
 def test_required_levels():
     assert required_level("beat_brock") == 14          # Onix N14
-    assert required_level("beat_lance") == 62
+    # Le rival prend le type qui bat le starter du joueur : Carapuce, puis Bulbizarre.
+    assert required_level("beat_brock", "BULBASAUR") == 9
+    assert required_level("beat_brock", "CHARMANDER") == 10
+    assert required_level("beat_brock", "SQUIRTLE") == 14
+    assert required_level("beat_lorelei") == 53 and required_level("beat_lance") == 62
     assert required_level("beat_champion", "SQUIRTLE") == 65
     levels = [required_level(m) for m in milestones() if not m.optional]
     assert levels[-1] == max(levels)
+
+
+def test_pickups_are_skipped_when_useless_or_missed():
+    punch = milestone("get_tm_mega_punch")
+    assert punch.done(Progress(starter="BULBASAUR")) and not punch.done(Progress(starter="CHARMANDER"))
+    assert punch.done(Progress(events=1 << EVENT_IDS["EVENT_BEAT_CERULEAN_RIVAL"], starter="CHARMANDER"))
+
+
+def test_only_pickups_may_be_dropped_so_nothing_can_require_one():
+    pickups = {m.id for m in milestones() if m.pickup}
+    assert len(pickups) == 6 and not any(pickups & set(m.requires_milestones) for m in milestones())
+    assert all("object" in milestone(m).approach for m in pickups)
 
 
 def test_missing_requirements_name_the_blocker():

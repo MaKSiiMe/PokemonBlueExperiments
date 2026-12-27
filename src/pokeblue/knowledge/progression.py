@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from pokeblue.knowledge.navigation import Ability, Progress
+from pokeblue.knowledge.navigation import PICKED_AGAINST, Ability, Progress
 from pokeblue.knowledge.trainers import (
     TrainerMon,
     max_level,
@@ -34,8 +34,10 @@ class Milestone:
     requires_abilities: Ability = Ability.NONE
     requires: dict = field(default_factory=dict)  # objets / badges exigés
     recommended_level: int | None = None
+    starter_levels: dict = field(default_factory=dict)   # starter du joueur → niveau conseillé
     cost: int = 0                                # argent à avoir pour l'accomplir
     optional: bool = False
+    pickup: bool = False                         # à abandonner s'il n'est plus accessible
     approach: dict | None = None                 # voir l'en-tête de progression.yaml
     steps: tuple[dict, ...] = ()
 
@@ -76,7 +78,9 @@ def milestones() -> tuple[Milestone, ...]:
             rival_base=trainer.get("rival_base"), completes_when=tuple(conditions),
             requires_milestones=tuple(requires.pop("milestones", [])),
             requires_abilities=abilities, requires=requires,
-            recommended_level=m.get("recommended_level"), cost=m.get("cost", 0), optional=m.get("optional", False),
+            recommended_level=m.get("recommended_level"), starter_levels=m.get("starter_levels", {}),
+            cost=m.get("cost", 0), optional=m.get("optional", False),
+            pickup=m.get("pickup", False),
             approach=m.get("approach"), steps=tuple(m.get("steps", ())),
         ))
     return tuple(out)
@@ -88,9 +92,11 @@ def milestone(milestone_id: str) -> Milestone:
 
 
 def required_level(m: Milestone | str, rival_starter: str | None = None) -> int:
-    """Niveau conseillé : explicite, sinon niveau maximal du dresseur ciblé, sinon celui
+    """Niveau conseillé : explicite (pour ce starter, puis pour tous), sinon niveau maximal du dresseur ciblé, sinon celui
     du jalon précédent dans l'ordre du fichier."""
     m = milestone(m) if isinstance(m, str) else m
+    if PICKED_AGAINST.get(rival_starter) in m.starter_levels:
+        return m.starter_levels[PICKED_AGAINST[rival_starter]]
     if m.recommended_level is not None:
         return m.recommended_level
     team = m.trainer_team(rival_starter)

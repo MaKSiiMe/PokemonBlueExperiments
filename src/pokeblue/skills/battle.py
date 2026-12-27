@@ -1,20 +1,20 @@
 """BattleSkill (baseline scriptée) : mène un combat de bout en bout.
 
 - Messages et animations : A (jamais B, qui annulerait une évolution).
-- Choix de l'attaque : multiplicateur de type Gen 1 × puissance × STAB × précision ×
-  rapport Attaque/Défense (ou Spécial/Spécial selon le type), PP > 0.
+- Choix de l'attaque : multiplicateur de type Gen 1 × puissance (STAB, coups critiques,
+  tours perdus : skills.moves) × précision × rapport Attaque/Défense (ou Spécial/Spécial selon le type), PP > 0.
 - Parc Safari : fuite systématique (pas de capture dans la baseline).
 - Fuite : combats sauvages quand l'objectif le demande (`flee_wild`) ou quand le
   Pokémon actif passe sous `flee_below` de ses PV sans objet de soin.
 - Soin : Potion (ou mieux) sur le Pokémon actif sous `heal_below` de ses PV, ou dès que le
   plus gros coup déjà reçu de cet adversaire pourrait le mettre K.O. ; jamais si l'objet
-  rend moins que ce que l'adversaire reprend.
+  rend moins que ce que l'adversaire reprend, ni si aucune attaque ne touche l'adversaire.
 - Changement : quand un remplaçant en forme est nettement mieux placé face à cet adversaire
   (dégâts attendus rapportés à la faiblesse à ses types).
 - Capture : si l'objectif donne `catch` (espèce, Ball), la Ball est lancée sur cette espèce.
 - K.O. : envoi du remplaçant le mieux placé ; « Use next POKéMON? » → OUI.
-- Nouvelle attaque : apprise seulement si elle fait mieux que la plus faible connue,
-  qui est alors oubliée ; sinon abandonnée.
+- Nouvelle attaque : apprise seulement si elle améliore le jeu d'attaques, tous types adverses
+  confondus (skills.moves.coverage), à la place de celle qui manquera le moins.
 
 Décisions et exécution sont séparées : à chaque point de décision (menu principal du
 combat, ou liste de l'équipe après un K.O.), le skill demande à une `BattlePolicy` une
@@ -30,13 +30,15 @@ from pokeblue.knowledge.gen1_data import (
     ITEMS,
     MOVE_IDS,
     MOVES,
+    SPECIES,
     SPECIES_IDS,
     is_special_type,
     type_multiplier,
 )
 from pokeblue.skills.base import BaseSkill, Button, Goal
 from pokeblue.skills.menu_reader import Menu, naming_screen, read_menu, screen_text
-from pokeblue.skills.menus import HM_MOVES, bag_button
+from pokeblue.skills.menus import bag_button
+from pokeblue.skills.moves import move_power, slot_to_forget, worth_learning
 from pokeblue.state.game_state import BattleMon, GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
@@ -47,6 +49,14 @@ HEALING_ITEMS = ("FULL_RESTORE", "MAX_POTION", "HYPER_POTION", "SUPER_POTION", "
 FIXED_DAMAGE = {"SONICBOOM": 20, "DRAGON_RAGE": 40}
 LEVEL_DAMAGE = {"SEISMIC_TOSS", "NIGHT_SHADE"}
 STATUS_MOVE_SCORE = 0.1   # une attaque sans dégâts n'est choisie que faute de mieux
+
+
+MESSAGE_ROW = 12         # première ligne de la boîte de message
+
+
+def compact(text: str) -> str:
+    """Lettres et chiffres seuls, pour comparer un nom affiché à une constante."""
+    return "".join(c for c in text.upper() if c.isalnum())
 
 
 def move_score(move_id: int, user: BattleMon, target: BattleMon) -> float:
@@ -66,8 +76,7 @@ def move_score(move_id: int, user: BattleMon, target: BattleMon) -> float:
         ratio = user.special / max(target.special, 1)
     else:
         ratio = user.attack / max(target.defense, 1)
-    stab = 1.5 if move.type in user.types else 1.0
-    return move.power * mult * stab * accuracy * ratio
+    return move_power(move_id, user) * mult * accuracy * ratio
 
 
 def best_move_index(user: BattleMon, target: BattleMon, disabled_slot: int = -1) -> int:
@@ -231,6 +240,8 @@ class ScriptedBattlePolicy(BattlePolicy):
         item = healing_item(state)
         if not mon.max_hp or item is None:
             return False
+        if not any(move_score(m, mon, enemy) for m, pp in zip(mon.moves, mon.pp, strict=True) if m and pp):
+            return False                 # plus rien ne touche l'adversaire : ne pas faire durer
         restored = min(mon.max_hp - mon.hp, HEALED_HP[ITEMS[item]])
         return restored > hit and mon.hp < max(threshold * mon.max_hp, HIT_MARGIN * hit)
 
@@ -248,6 +259,8 @@ class BattleSkill(BaseSkill):
         self.pending_heal = False        # menu principal → sac pour se soigner
         self.heal_on_active = False      # objet choisi : la cible est le Pokémon actif
         self.throwing: int | None = None # Ball à lancer, sac ouvert pour cela
+        self.learning = 0                # attaque que le jeu propose d'apprendre…
+        self.learner: int | None = None  # … et à qui (place dans l'équipe)
         self.decision: int | None = None # action de haut niveau en cours d'exécution
         self.played = False              # animation de combat vue depuis la décision
         self.decided_at = 0
@@ -287,6 +300,7 @@ class BattleSkill(BaseSkill):
             # Le soin a eu lieu (message) : la liste suivante ne sera plus pour lui.
             # Pas avant : un A pressé pendant l'affichage du texte est ignoré par le jeu.
             self.heal_on_active = False
+            self._note_learner(state)
             return "a"
         screen = Screen(state.tilemap)
         if naming_screen(screen):
@@ -316,7 +330,14 @@ class BattleSkill(BaseSkill):
         if menu.index_of("SWITCH") >= 0:            # sous-menu d'un Pokémon de l'équipe
             return menu.press_towards(menu.index_of("SWITCH"))
         if "FORGOTTEN" in text and state.battle:    # quelle attaque oublier ?
-            return menu.press_towards(self._move_to_forget(state.battle.player))
+            # L'expérience se partage : celui qui apprend n'est pas toujours au combat. La
+            # liste affiche ses attaques.
+            shown = [compact(option.text) for option in menu.options]
+            learner = next((mon for mon in state.party
+                            if [compact(MOVES[m].name) for m in mon.moves if m] == shown), None)
+            if learner is None or not worth_learning(learner, self.learning):
+                return "b"               # « Abandon learning? » → OUI
+            return menu.press_towards(slot_to_forget(learner, self.learning))
         if menu.cursor_x == 0 and state.party and self.throwing is None:       # liste de l'équipe
             return self._choose_party_member(state, menu)
         if self.throwing is not None:
@@ -332,6 +353,13 @@ class BattleSkill(BaseSkill):
                 return button
         return "b"
 
+    def _note_learner(self, state: GameState) -> None:
+        """« CHARIZARD is trying to learn… » : le nom de celui qui apprend, lu dans le message."""
+        text = compact("".join(Screen(state.tilemap).text_rows(" ")[MESSAGE_ROW:]))
+        if "TRYINGTOLEARN" in text or text.endswith("IS"):
+            self.learner = next((i for i, mon in enumerate(state.party) if mon.species in SPECIES
+                                 and text.startswith(compact(SPECIES[mon.species].name))), self.learner)
+
     def _yes_no(self, state: GameState, text: str, menu: Menu) -> Button:
         no = menu.index_of("NO")
         if "NICKNAME" in text:
@@ -342,7 +370,9 @@ class BattleSkill(BaseSkill):
             return menu.press_towards(no)
         if "MAKE ROOM" in text or "DELETE AN OLDER MOVE" in text:
             learn = self._new_move(text)
-            worth = learn is not None and state.battle and self._learn_is_better(state.battle.player, learn)
+            learner = state.party[self.learner] if self.learner is not None else state.battle and state.battle.player
+            worth = learn is not None and learner and worth_learning(learner, learn)
+            self.learning = learn or 0
             return menu.press_towards(menu.index_of("YES") if worth else no)
         return menu.press_towards(menu.index_of("YES"))   # Use next POKéMON?, abandonner…
 
@@ -427,23 +457,6 @@ class BattleSkill(BaseSkill):
         compact = text.replace(" ", "_")
         found = [mid for name, mid in MOVE_IDS.items() if name in compact or name.replace("_", "") in text.replace(" ", "")]
         return max(found, key=lambda m: len(MOVES[m].name)) if found else None
-
-    @staticmethod
-    def _weakness(move_id: int, user: BattleMon) -> float:
-        move = MOVES[move_id]
-        if move.power == 0:
-            return 0.0
-        stab = 1.5 if move.type in user.types else 1.0
-        return move.power * stab * move.accuracy / 100
-
-    def _learn_is_better(self, user: BattleMon, new: int) -> bool:
-        known = [m for m in user.moves if m and MOVES[m].name not in HM_MOVES]
-        worst = min(known, key=lambda m: self._weakness(m, user))
-        return self._weakness(new, user) > self._weakness(worst, user)
-
-    def _move_to_forget(self, user: BattleMon) -> int:
-        slots = [i for i, m in enumerate(user.moves) if not m or MOVES[m].name not in HM_MOVES]
-        return min(slots, key=lambda i: self._weakness(user.moves[i], user) if user.moves[i] else -1)
 
     def _succeeded(self, state: GameState) -> bool:
         return state.battle is None and detect_mode(state) is Mode.OVERWORLD

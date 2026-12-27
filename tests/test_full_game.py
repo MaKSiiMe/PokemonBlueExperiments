@@ -15,7 +15,8 @@ from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import BattleSkill, healing_item, matchup
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.field import cave_squares, nearest_nurse
-from pokeblue.skills.menus import BuySkill, item_label, weakest_move_slot
+from pokeblue.skills.menus import BuySkill, item_label
+from pokeblue.skills.moves import slot_to_forget
 from pokeblue.skills.navigation import NavigationSkill
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import Battle
@@ -151,7 +152,7 @@ def test_pokedex_entry_after_a_capture_waits_for_a_button():
 
 def test_hidden_machines_are_never_forgotten():
     lapras = mon("LAPRAS", moves=("SURF", "STRENGTH", "BLIZZARD", "BODY_SLAM"))
-    assert weakest_move_slot(lapras) in (2, 3)
+    assert slot_to_forget(lapras) in (2, 3)
 
 
 # ── Combat ────────────────────────────────────────────────────────────────────

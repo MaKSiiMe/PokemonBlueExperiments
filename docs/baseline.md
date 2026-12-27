@@ -24,10 +24,10 @@ Une version apprise d'un skill garde ce contrat : l'orchestrateur ne change pas.
 | skill | fichier | rôle |
 |---|---|---|
 | `NavigationSkill` | `skills/navigation.py` | plus court chemin sur les grilles de la Phase 2 (warps, connexions, corniches, PNJ en direct), replanification, contournement d'un PNJ qui bloque, sortie d'un warp sur lequel on vient d'arriver, aborder un objet (y compris par-dessus un comptoir), demande de Coupe/Surf/Force ; portes à Carte Magnétique ou à quiz, rochers poussés jusqu'à leur interrupteur, barrières du Manoir, trous ; Vol, vélo et Repousse quand le trajet le mérite |
-| `BattleSkill` | `skills/battle.py` | attaque = multiplicateur de type Gen 1 × puissance × STAB × précision × rapport de stats, PP et Entrave pris en compte ; soin avant le coup qui mettrait K.O. (plus gros coup déjà reçu de cet adversaire), avec l'objet le moins fort qui suffit ; changement si un remplaçant est nettement mieux placé ; Ball sur l'espèce visée par l'objectif ; fuite des combats sauvages inutiles ou mal engagés ; nouvelle attaque apprise si elle bat la plus faible |
+| `BattleSkill` | `skills/battle.py` | attaque = multiplicateur de type Gen 1 × puissance × STAB × coups critiques × précision × rapport de stats, PP et Entrave pris en compte ; soin avant le coup qui mettrait K.O. (plus gros coup déjà reçu de cet adversaire), avec l'objet le moins fort qui suffit ; changement si un remplaçant est nettement mieux placé ; Ball sur l'espèce visée par l'objectif ; fuite des combats sauvages inutiles ou mal engagés ; nouvelle attaque apprise si elle améliore la couverture de types |
 | `DialogSkill` / `dialog_button` | `skills/dialog.py` | A sur les textes ; OUI sauf surnom ; SOIGNER chez l'infirmière ; B sur un menu inattendu |
 | `HealSkill`, `TrainSkill` | `skills/field.py` | Centre Pokémon le plus proche ; allers-retours dans l'herbe (ou une grotte) jusqu'au niveau visé |
-| `TeachMoveSkill`, `FieldMoveSkill`, `FieldItemSkill`, `BuySkill`, `MedicineSkill`, `OptionsSkill` | `skills/menus.py` | apprendre une CS ou une CT (oubli de l'attaque la moins utile, jamais d'une CS), utiliser Coupe/Surf/Force/Vol depuis le menu Équipe, monter à vélo et utiliser un Repousse, vendre et acheter par lots, soigner avec le sac hors combat, régler les options du jeu |
+| `TeachMoveSkill`, `FieldMoveSkill`, `FieldItemSkill`, `BuySkill`, `MedicineSkill`, `OptionsSkill` | `skills/menus.py` | apprendre une CS ou une CT (oubli de celle qui manquera le moins contre l'ensemble des types, jamais d'une CS), utiliser Coupe/Surf/Force/Vol depuis le menu Équipe, monter à vélo et utiliser un Repousse, vendre et acheter par lots, soigner avec le sac hors combat, régler les options du jeu |
 | `TrashCanSkill` | `skills/puzzles.py` | énigme des poubelles de Carmin, résolue « en joueur informé » (table `GymTrashCans` de pokered, jamais les index cachés en RAM) |
 
 Les menus sont lus à l'écran (`skills/menu_reader.py` : curseur ▶, options alignées,
@@ -43,14 +43,15 @@ Règles, dans l'ordre, réévaluées à chaque point de décision :
    ailleurs, PV d'un combattant sous 50 %, Pokémon K.O. ou moins de 3 PP offensifs →
    infirmière la plus proche **à qui l'on peut parler** (seuil relevé à 90 % juste avant
    un combat de jalon si elle est à moins de 60 cases) ;
-3. CS dans le sac + badge, ou Tonnerre pour Électhor → l'apprendre ; réserve de soins
+3. CS dans le sac + badge, ou CT utile à un combattant (`TMS`) → l'apprendre ; réserve de soins
    entamée → boutique la plus proche qui en vend (`data/items/marts.asm`), en vendant ce
    que l'agent n'utilise jamais ; avant la Ligue : 3 Rappels et jusqu'à 20 Guérisons ;
    6 Repousses si un vendeur est à moins de 40 cases ; CS que personne ne peut apprendre
    (Vol, ou Coupe avec Carapuce) → capturer un porteur dans l'herbe la plus proche ;
 4. niveau maximal sous le niveau conseillé du jalon (`required_level`) → entraînement
    dans l'herbe ou la grotte où ce niveau sera atteint le plus vite : trajet (Vol compris),
-   expérience moyenne d'une rencontre, soins ; jamais là où les sauvages sont trop forts ;
+   expérience moyenne d'une rencontre, soins ; jamais là où les sauvages sont trop forts.
+   Avant la Ligue, les Super Bonbons passent d'abord ;
 5. sinon → objectif du jalon : champ `approach` / `steps` de `progression.yaml` (case
    de déclenchement d'un script relevée dans `scripts/*.asm`, objet à aborder, skill
    dédié), ou par défaut parler au dresseur ciblé, ou entrer dans la carte cible.
@@ -105,44 +106,59 @@ attend 0 à 600 frames tirées de sa graine : le générateur aléatoire du jeu 
 chaque frame, donc rencontres, dégâts et coups critiques diffèrent d'un run à l'autre.
 Une action dure 24 frames (0,4 s de jeu).
 
-### Résultats (2026-12-27, 9 runs, graines 500 à 508, trois parties par starter)
+### Résultats (2026-12-27, 18 runs, graines 900 à 917, six parties par starter)
 
-**9 parties sur 9 battent le Champion** depuis la nouvelle partie, sans intervention :
-52 720 actions en médiane (45 400 à 56 350), soit environ 6 h de jeu, et 11 minutes de
-calcul pour les 9 parties en parallèle. La version précédente, à pied et avec Bulbizarre
-seul, demandait 71 875 actions (10 parties sur 10) : 27 % de moins.
+**18 parties sur 18 battent le Champion** depuis la nouvelle partie, sans intervention :
+44 960 actions en médiane (40 720 à 50 990), soit environ 5 h de jeu, et 25 minutes de
+calcul. La version précédente (graines 500 à 508) demandait 52 720 actions : 15 % de moins.
 
-| starter | Champion battu | actions : médiane (min–max) | équipe K.O. par partie |
-|---|---|---|---|
-| Bulbizarre | 3/3 | 52 721 (52 191–56 351) | 5 (3–7) |
-| Salamèche | 3/3 | 49 231 (45 401–51 951) | 9 (8–9) |
-| Carapuce | 3/3 | 55 491 (53 501–56 141) | 8 (6–11) |
+| starter | Champion battu | actions : médiane (min–max) | avant | équipe K.O. par partie |
+|---|---|---|---|---|
+| Bulbizarre | 6/6 | 45 901 (43 311–50 991) | 52 721 | 6 (3–8) |
+| Salamèche | 6/6 | 45 876 (42 351–49 311) | 49 231 | 6 (4–8) |
+| Carapuce | 6/6 | 44 916 (40 721–46 851) | 55 491 | 3,5 (2–6) |
 
-| jalon | actions : médiane (min–max) | avant (à pied) |
+| jalon | actions : médiane (min–max) | avant |
 |---|---|---|
-| beat_brock — Badge Roche | 6 700 (5 210–11 370) | 8 415 |
-| beat_misty — Badge Cascade | 15 290 (10 810–20 300) | 16 330 |
-| beat_lt_surge — Badge Foudre | 20 540 (17 730–23 410) | 26 465 |
-| beat_erika — Badge Prisme | 26 340 (22 720–28 590) | 33 195 |
-| beat_koga — Badge Âme | 34 240 (30 190–37 130) | 44 085 |
-| beat_sabrina — Badge Marais | 39 870 (34 790–43 410) | 52 820 |
-| beat_blaine — Badge Volcan | 41 610 (36 610–45 540) | 56 625 |
-| beat_viridian_giovanni — Badge Terre | 42 500 (37 520–46 350) | 58 630 |
-| beat_lance | 51 080 (44 310–53 800) | 69 245 |
-| beat_champion | 52 720 (45 400–56 350) | 71 875 |
+| beat_brock — Badge Roche | 5 510 (2 770–14 480) | 6 700 |
+| beat_misty — Badge Cascade | 12 820 (8 200–20 830) | 15 290 |
+| beat_lt_surge — Badge Foudre | 17 840 (14 360–26 820) | 20 540 |
+| beat_erika — Badge Prisme | 22 670 (19 490–30 290) | 26 340 |
+| beat_koga — Badge Âme | 29 760 (24 870–36 740) | 34 240 |
+| beat_sabrina — Badge Marais | 34 850 (30 620–40 980) | 39 870 |
+| beat_blaine — Badge Volcan | 36 950 (32 350–42 780) | 41 610 |
+| beat_viridian_giovanni — Badge Terre | 37 900 (33 280–43 860) | 42 500 |
+| beat_lance | 43 400 (37 480–50 210) | 51 080 |
+| beat_champion | 44 960 (40 720–50 990) | 52 720 |
 
-L'équipe entière tombe K.O. 8 fois par partie en médiane, contre 3,5 avant : le professeur
-s'entraîne moins et retente plus. À la Ligue, elle compte quatre Pokémon (cinq avec
-Carapuce), dont deux combattent : le starter (niveau 58 à 65) et Électhor (53 à 57).
+Les graines 500 à 508 ont servi aux réglages. Deux séries de contrôle (600 et 700) ont
+ensuite fait 8 sur 9 chacune, et leurs deux blocages sont corrigés : l'attaque à oublier
+était choisie pour le Pokémon au combat au lieu de celui qui apprenait, et un objet
+facultatif devenu inaccessible était cherché sans fin. Les graines 900 à 917 n'avaient
+jamais servi.
 
-La série d'avant (graines 400 à 408) a fait 8 sur 9. Carapuce y était mort du poison pile
-à la frontière de deux cartes, et le professeur attendait sans fin devant le message :
-corrigé, avec un garde-fou général (B après 100 actions sans bouton). Les graines 500 à 508
-n'avaient jamais servi.
+### Astuces reprises des speedrunners
+
+Chacune a été vérifiée dans pokered, puis les principales mesurées avec et sans.
+
+| astuce | effet mesuré |
+|---|---|
+| Pierre au niveau 9 (Carapuce) ou 10 (Bulbizarre) au lieu de 14 | jusqu'au badge, 4 parties : 6 390 → 2 840 et 8 075 → 6 335 |
+| Ligue au niveau 53 au lieu de 56 | de Giovanni au Champion, 9 parties : 8 831 → 5 851 |
+| Ultimapoing et Plaquage pour Salamèche | de Pierre au Major Bob, 3 parties : −20 % |
+| Poképoupée contre l'Ossatueur, sans Scope Sylphe | tout le Repaire Rocket évité |
+| Poubelles de Carmin selon le vrai tirage du jeu | environ une chance sur deux par essai au lieu d'une sur seize |
+| Séisme, Blizzard, Super Bonbons, taux de critique | non mesurés séparément |
+
+Écarté : le texte instantané (6 % sur les combats, annulé à chaque menu), et Salamèche plus
+faible devant Pierre (une partie sur quatre restait bloquée).
+
+Références : [routes des speedrunners](https://pokemon-speedrunning.github.io/speedrun-routes/),
+[TAS de Bleu](https://tasvideos.org/6656S).
 
 ### Où la baseline perd encore du temps
 
-Plus aucun arrêt sur cette série, mais environ 14 échecs rattrapés par partie :
+Plus aucun arrêt sur cette série, mais environ 16 échecs rattrapés par partie :
 
 - **Couloirs étroits avec PNJ ou dresseurs** (Route 24 surtout) : « aucun chemin » tant que
   le passage est occupé. Rattrapé par la patience de replanification.

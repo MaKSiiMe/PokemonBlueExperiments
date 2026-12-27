@@ -7,6 +7,7 @@ import pytest
 
 from pokeblue.knowledge.gen1_data import (
     CHARMAP,
+    EVENT_IDS,
     ITEM_IDS,
     MAP_IDS,
     MOVE_IDS,
@@ -17,12 +18,20 @@ from pokeblue.knowledge.gen1_data import (
 from pokeblue.knowledge.navigation import Progress, Square
 from pokeblue.knowledge.progression import milestone
 from pokeblue.orchestrator.core import Orchestrator, goal_key
-from pokeblue.orchestrator.strategy import Strategy, hm_to_teach, needs_heal
+from pokeblue.orchestrator.strategy import (
+    Strategy,
+    hm_to_teach,
+    needs_heal,
+    sellable,
+    tm_to_teach,
+    unseen_ghosts,
+)
 from pokeblue.skills.base import BaseSkill, Goal, SkillStatus
-from pokeblue.skills.battle import BattleSkill, best_move_index, move_score
+from pokeblue.skills.battle import BattleSkill, ScriptedBattlePolicy, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.menu_reader import read_menu
-from pokeblue.skills.menus import bag_button, item_label, quick_options, weakest_move_slot
+from pokeblue.skills.menus import bag_button, item_label, quick_options
+from pokeblue.skills.moves import crit_factor, move_power, slot_to_forget, worth_learning
 from pokeblue.skills.navigation import NavigationSkill, direction_between
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import Battle, BattleMon, GameState, PartyMon, VisibleSprite
@@ -151,8 +160,8 @@ def test_item_labels_and_move_to_forget():
     assert item_label(ITEM_IDS["TM_MEGA_PUNCH"]) == "TM01"
     assert item_label(ITEM_IDS["DOME_FOSSIL"]) == "DOME FOSSIL"
     ivysaur = mon("IVYSAUR", moves=("TACKLE", "GROWL", "LEECH_SEED", "VINE_WHIP"))
-    assert weakest_move_slot(ivysaur) in (1, 2)          # une attaque de statut
-    assert weakest_move_slot(ivysaur) != 3
+    assert slot_to_forget(ivysaur) in (1, 2)          # une attaque de statut
+    assert slot_to_forget(ivysaur) != 3
 
 
 # ── Combat ────────────────────────────────────────────────────────────────────
@@ -169,6 +178,56 @@ def test_move_choice_uses_type_chart_pp_and_disable():
     gastly = battle_mon("GASTLY")
     assert move_score(MOVE_IDS["TACKLE"], user, gastly) == 0          # Normal → Spectre
     assert TYPE_IDS["GHOST"] in gastly.types
+
+
+def test_high_critical_and_two_turn_moves_are_weighed():
+    """Tranche et Tranch'Herbe font presque toujours un coup critique ; Lance-Soleil perd un tour."""
+    lizard = battle_mon("CHARIZARD", level=50)
+    assert move_power(MOVE_IDS["SLASH"], lizard) > move_power(MOVE_IDS["STRENGTH"], lizard)
+    venusaur = battle_mon("VENUSAUR", level=50)
+    assert move_power(MOVE_IDS["RAZOR_LEAF"], venusaur) > move_power(MOVE_IDS["SOLARBEAM"], venusaur)
+    assert 1 < crit_factor(MOVE_IDS["TACKLE"], venusaur) < 1.2 < crit_factor(MOVE_IDS["RAZOR_LEAF"], venusaur) < 2
+
+
+def test_a_new_move_keeps_type_coverage():
+    """Dracaufeu garde Flammèche : quatre attaques Normal ne font rien aux Spectres."""
+    lizard = mon("CHARMELEON", level=30, moves=("SCRATCH", "MEGA_PUNCH", "EMBER", "CUT"))
+    slam = MOVE_IDS["BODY_SLAM"]
+    assert slot_to_forget(lizard, slam) == 0 and worth_learning(lizard, slam)
+    full = mon("CHARIZARD", level=46, moves=("SLASH", "BODY_SLAM", "EMBER", "CUT"))
+    assert slot_to_forget(full, MOVE_IDS["FLAMETHROWER"]) == 2
+    assert not worth_learning(full, MOVE_IDS["LEER"])
+
+
+def test_a_benched_pokemon_learns_its_own_moves():
+    """Dracaufeu gagne un niveau depuis le banc : l'attaque à oublier se choisit chez lui, pas
+    chez Électhor. Le jeu refusait Force (CS) sans fin, 33 000 actions devant Olga."""
+    bench = mon("CHARIZARD", level=55, moves=("EARTHQUAKE", "CUT", "EMBER", "STRENGTH"))
+    party = [bench, mon("ZAPDOS", level=50, moves=("THUNDERSHOCK", "DRILL_PECK", "THUNDERBOLT"))]
+    fight = Battle(kind=sym.TRAINER_BATTLE, battle_type=0, player=battle_mon("ZAPDOS", moves=("DRILL_PECK",)),
+                   enemy=battle_mon("DEWGONG"), player_party_index=1, enemy_party_count=5)
+    skill = BattleSkill()
+    message = state(screen((1, 14, "CHARIZARD is"), (1, 16, "trying to learn")), party=party, battle=fight)
+    skill.start(Goal("battle"), message)
+    skill._note_learner(message)
+    assert skill.learner == 0
+    listed = state(screen(*box(4, 4, ["▶EARTHQUAKE", " CUT", " EMBER", " STRENGTH"], 14),
+                          (1, 14, "Which move should"), (1, 16, "be forgotten?")), party=party, battle=fight)
+    menu = read_menu(Screen(listed.tilemap))
+    skill.learning = MOVE_IDS["FLAMETHROWER"]
+    assert skill._menu(listed, Screen(listed.tilemap), menu) == "down"      # vers Flammèche
+    skill.learning = MOVE_IDS["LEER"]
+    assert skill._menu(listed, Screen(listed.tilemap), menu) == "b"         # rien à y gagner
+
+
+def test_no_healing_when_nothing_can_hit():
+    gengar = battle_mon("GENGAR", level=56)
+    def wants(moves):
+        fight = Battle(kind=sym.TRAINER_BATTLE, battle_type=0, player=battle_mon("VENUSAUR", hp=5, moves=moves),
+                       enemy=gengar, player_party_index=0, enemy_party_count=1)
+        return ScriptedBattlePolicy()._wants_heal(state(party=[mon(hp=5)], battle=fight,
+                                                        bag=[(ITEM_IDS["HYPER_POTION"], 1)]), None)
+    assert wants(("BODY_SLAM", "RAZOR_LEAF")) and not wants(("BODY_SLAM", "CUT"))
 
 
 def test_battle_skill_flees_weak_wild_battles_and_fights_trainers():
@@ -236,6 +295,47 @@ def test_strategy_starts_with_starter_and_trains_before_brock():
     # Jalon courant : le starter (niveau conseillé 5) — on fuit une fois ce niveau atteint.
     assert strategy.battle_goal(state(party=[mon(level=3)]))["flee_wild"] is False
     assert strategy.battle_goal(state(party=[mon(level=5)]))["flee_wild"] is True
+
+
+def test_ghosts_are_fled_without_the_scope_and_the_doll_is_kept():
+    tower = dict(map_id=MAP_IDS["POKEMON_TOWER_3F"], x=5, y=5, party=[mon(level=5)])
+    strategy = Strategy()
+    assert unseen_ghosts(state(**tower)) and strategy.battle_goal(state(**tower))["flee_wild"]
+    scope = state(**tower, bag=[(ITEM_IDS["SILPH_SCOPE"], 1)])
+    assert not unseen_ghosts(scope)
+    assert "POKE_DOLL" not in sellable(state(**tower, bag=[(ITEM_IDS["POKE_DOLL"], 1)]))
+
+
+def test_tms_are_taught_once_to_the_right_pokemon():
+    slam = [(ITEM_IDS["TM_BODY_SLAM"], 1)]
+    fresh, taught = (state(party=[mon("CHARMELEON", moves=moves)], bag=slam)
+                     for moves in (("SCRATCH",), ("SCRATCH", "BODY_SLAM")))
+    assert tm_to_teach(fresh) == Goal("teach", {"item": "TM_BODY_SLAM", "move": "BODY_SLAM", "party_index": 0})
+    assert "TM_BODY_SLAM" not in sellable(fresh)
+    assert tm_to_teach(taught) is None and "TM_BODY_SLAM" in sellable(taught)
+
+
+def test_a_pickup_out_of_reach_is_dropped():
+    """D'Azuria, les corniches interdisent de revenir au Mont Sélénite : la partie s'arrêtait là."""
+    done = {"get_starter", "rival_oaks_lab", "get_oaks_parcel", "get_pokedex", "beat_brock", "cross_mt_moon"}
+    flags = sum(1 << EVENT_IDS[e] for e in {e for m in done for e in milestone(m).completes_when[0].get("events", ())})
+    kw = dict(party=[mon("CHARMELEON", level=20)], event_flags=flags, badges=1 << sym.BIT_BOULDERBADGE,
+              rival_starter=SPECIES_IDS["SQUIRTLE"])
+    beside = state(map_id=MAP_IDS["MT_MOON_B2F"], x=13, y=7, **kw)
+    assert Strategy().milestone(beside).id == "get_tm_mega_punch"
+    gone = state(map_id=MAP_IDS["CERULEAN_POKECENTER"], x=3, y=3, **kw)
+    assert Strategy().milestone(gone).id == "beat_cerulean_rival"
+
+
+def test_rare_candies_wait_for_the_league():
+    candy = dict(party=[mon("LAPRAS", level=15), mon("ZAPDOS", level=50)], bag=[(ITEM_IDS["RARE_CANDY"], 2)],
+                 map_id=MAP_IDS["INDIGO_PLATEAU_LOBBY"], x=7, y=6, options=quick_options(0))
+    strategy = Strategy()
+    strategy.milestone = lambda state: milestone("beat_lorelei")
+    strategy.shopping_goal = strategy.helper_goal = lambda state, m: None
+    assert strategy.decide(state(**candy)) == Goal("medicine", {"item": "RARE_CANDY", "party_index": 1})
+    strategy.milestone = lambda state: milestone("beat_blaine")
+    assert strategy.decide(state(**candy, badges=0xFF)).kind != "medicine"
 
 
 @pytest.mark.parametrize("kind", ["navigate", "heal", "train", "teach", "trash_cans", "wander", "dialog"])

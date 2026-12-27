@@ -20,26 +20,27 @@ vermilion_trash_cans:
     - [9, 7]
     - [9, 9]
     - [9, 11]
-  # GymTrashCans (engine/events/hidden_events/vermilion_gym_trash.asm) : poubelles
-  # pouvant contenir le 2e interrupteur selon celle du 1er. À cause d'un bug du jeu,
-  # la poubelle 0 est toujours possible aussi (voir le commentaire de pokered).
+  # GymTrashCans (engine/events/hidden_events/vermilion_gym_trash.asm) : poubelles où peut
+  # vraiment se trouver le 2e interrupteur selon celle du 1er, la plus probable d'abord.
+  # Le tirage est `nombre de voisines AND hasard`, moins 1 : avec 2 ou 4 voisines, seule la
+  # dernière peut sortir ; et un AND nul (une fois sur deux, ou sur quatre avec 3 voisines)
+  # lit un octet nul plus loin, donc la poubelle 0, même si c'est celle du 1er interrupteur.
   second_lock_candidates:
-    - [1, 3]
+    - [3, 0]
     - [0, 2, 4]
-    - [1, 5]
+    - [5, 0]
     - [0, 4, 6]
-    - [1, 3, 5, 7]
-    - [2, 4, 8]
-    - [3, 7, 9]
-    - [4, 6, 8, 10]
-    - [5, 7, 11]
-    - [6, 10, 12]
-    - [7, 9, 11, 13]
-    - [8, 10, 14]
-    - [9, 13]
-    - [10, 12, 14]
-    - [11, 13]
-  second_lock_bug_can: 0
+    - [7, 0]
+    - [2, 4, 8, 0]
+    - [3, 7, 9, 0]
+    - [10, 0]
+    - [5, 7, 11, 0]
+    - [6, 10, 12, 0]
+    - [13, 0]
+    - [8, 10, 14, 0]
+    - [13, 0]
+    - [10, 12, 14, 0]
+    - [13, 0]
   # Après un échec, le 1er interrupteur est retiré au sort : `call Random / and $e`,
   # donc dans une poubelle d'indice pair.
   first_lock_after_reset: even

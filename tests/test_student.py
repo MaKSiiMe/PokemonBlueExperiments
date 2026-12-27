@@ -195,7 +195,7 @@ def test_searched_trash_cans_are_remembered_like_a_player_would():
     assert np.flatnonzero(search(1, 7)).tolist() == [0]
     assert np.flatnonzero(search(1, 9)).tolist() == [0, 1] and memory.options()[0] == 2
     assert np.flatnonzero(search(1, 11, lock=True)).tolist() == [15 + 2, 30]
-    assert memory.options() == [1, 5, 0]
+    assert memory.options() == [5, 0]
     assert np.flatnonzero(search(1, 9)).tolist() == [30]     # mauvaise poubelle : tout est remis à zéro
     assert memory.options()[:3] == [0, 2, 4]
     search(1, 7)
