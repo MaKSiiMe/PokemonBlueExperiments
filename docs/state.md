@@ -101,6 +101,8 @@ Syntaxe des recettes (`pokeblue.emulator.parse_recipe`) : `a`, `b`, `start`, `se
 - Une direction maintenue de 2 à 17 frames fait exactement un pas ; au-delà, le jeu
   enchaîne un second pas (23 frames = 2 cases). Les directions sont maintenues
   `HOLD_FRAMES = 8` frames.
+- À vélo, une case prend 8 frames : 8 frames d'appui en font une, 16 (`LONG_HOLD_FRAMES`,
+  boutons `up2`, `down2`…) exactement deux, 20 à 24 deux ou trois.
 
 L'environnement RL historique pressait une frame et maintenait 23 frames. Il a été
 corrigé, mais les checkpoints antérieurs ont appris avec ces actions faussées.

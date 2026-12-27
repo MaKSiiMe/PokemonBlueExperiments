@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from pokeblue.emulator.core import LONG
 from pokeblue.knowledge.gen1_data import (
     EVENTS,
     ITEM_IDS,
@@ -96,7 +97,7 @@ VEC_SIZE = MEMORY_SIZE + CELLS
 
 
 def action_of(button: str | None) -> int:
-    return NOOP if button is None else ACTION_INDEX[button]
+    return NOOP if button is None else ACTION_INDEX[button.removesuffix(LONG)]
 
 
 def extras(state: GameState) -> np.ndarray:

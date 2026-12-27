@@ -260,6 +260,7 @@ class GameState:
     safari_steps: int = 0                # wSafariSteps
     safari_balls: int = 0                # wNumSafariBalls
     box_count: int = 0                   # wBoxCount : Pokémon dans la boîte du PC
+    options: int = 0                     # wOptions : vitesse du texte, animations, style de combat
 
     @classmethod
     def from_memory(cls, mem: MemorySnapshot) -> GameState:
@@ -317,6 +318,7 @@ class GameState:
             safari_steps=mem.u16(sym.W_SAFARI_STEPS),
             safari_balls=mem[sym.W_NUM_SAFARI_BALLS],
             box_count=mem[sym.W_BOX_COUNT],
+            options=mem[sym.W_OPTIONS],
         )
 
     # ── Requêtes ──────────────────────────────────────────────────────────────
