@@ -106,7 +106,7 @@ def test_required_levels():
     assert required_level("beat_brock", "BULBASAUR") == 9
     assert required_level("beat_brock", "CHARMANDER") == 10
     assert required_level("beat_brock", "SQUIRTLE") == 14
-    assert required_level("beat_lorelei") == 53 and required_level("beat_lance") == 62
+    assert required_level("beat_lorelei") == 55 and required_level("beat_lance") == 62
     assert required_level("beat_champion", "SQUIRTLE") == 65
     levels = [required_level(m) for m in milestones() if not m.optional]
     assert levels[-1] == max(levels)
