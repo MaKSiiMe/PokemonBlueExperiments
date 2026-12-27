@@ -111,7 +111,7 @@ def game_events() -> tuple[dict, ...]:
         for event in events:
             status = ("unused" if map_name == "UNUSED" else "mandatory" if event in mandatory
                       else "either" if event in either else "automatic" if event in automatic else "optional")
-            label = d["story"].get(event) or _label(event, map_name)
+            label = d["story"].get(event) or d["skippable"].get(event) or _label(event, map_name)
             if event in either:
                 label = f"{either[event]} : {PAIR_LABELS[event]}"
             out.append({"id": event, "label": label, "area": area_of(map_name), "status": status,

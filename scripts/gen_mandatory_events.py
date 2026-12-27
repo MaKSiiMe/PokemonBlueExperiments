@@ -71,12 +71,6 @@ STORY = {
     "EVENT_2ND_LOCK_OPENED": "Second interrupteur de Carmin",
     "EVENT_BEAT_LT_SURGE": "Battre le Major Bob",
     "EVENT_BEAT_ERIKA": "Battre Érika",
-    "EVENT_FOUND_ROCKET_HIDEOUT": "Trouver le Repaire Rocket",
-    "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_2": "Battre le Rocket qui a la Clé Ascenseur",
-    "EVENT_ROCKET_DROPPED_LIFT_KEY": "Faire tomber la Clé Ascenseur",
-    "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0": "Battre le 1er garde de Giovanni",
-    "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_1": "Battre le 2e garde de Giovanni",
-    "EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI": "Battre Giovanni au Repaire",
     "EVENT_BEAT_GHOST_MAROWAK": "Apaiser l'Ossatueur",
     "EVENT_RESCUED_MR_FUJI": "Délivrer M. Fuji",
     "EVENT_GOT_POKE_FLUTE": "Recevoir la Pokéflûte",
@@ -93,6 +87,17 @@ STORY = {
     "EVENT_BEAT_AGATHAS_ROOM_TRAINER_0": "Battre Agatha",
     "EVENT_BEAT_LANCE": "Battre Peter",
     "EVENT_BEAT_CHAMPION_RIVAL": "Battre le Champion",
+}
+# Tout le Repaire Rocket ne donne que le Scope Sylphe. Une Poképoupée (Céladopole, 4F) met
+# fin au combat contre l'Ossatueur sans lui : ItemUsePokeDoll laisse wBattleResult à 0, et
+# PokemonTower6FMarowakBattleScript lève EVENT_BEAT_GHOST_MAROWAK (vérifié en jeu le 27/12).
+SKIPPABLE = {
+    "EVENT_FOUND_ROCKET_HIDEOUT": "Trouver le Repaire Rocket",
+    "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_2": "Battre le Rocket qui a la Clé Ascenseur",
+    "EVENT_ROCKET_DROPPED_LIFT_KEY": "Faire tomber la Clé Ascenseur",
+    "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0": "Battre le 1er garde de Giovanni",
+    "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_1": "Battre le 2e garde de Giovanni",
+    "EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI": "Battre Giovanni au Repaire",
 }
 SCENE_LABELS = {
     "EVENT_BEAT_CERULEAN_RIVAL": "Battre le rival à Azuria",
@@ -117,7 +122,7 @@ AUTOMATIC = {
     "EVENT_FOLLOWED_OAK_INTO_LAB_2", "EVENT_1ST_ROUTE22_RIVAL_BATTLE", "EVENT_ROUTE22_RIVAL_WANTS_BATTLE",
     "EVENT_MET_BILL", "EVENT_MET_BILL_2", "EVENT_LEFT_BILLS_HOUSE_AFTER_HELPING", "EVENT_SS_ANNE_LEFT",
     "EVENT_STARTED_WALKING_OUT_OF_DOCK", "EVENT_WALKED_PAST_GUARD_AFTER_SS_ANNE_LEFT",
-    "EVENT_ROCKET_HIDEOUT_4_DOOR_UNLOCKED", "EVENT_RESCUED_MR_FUJI_2", "EVENT_IN_SAFARI_ZONE",
+    "EVENT_RESCUED_MR_FUJI_2", "EVENT_IN_SAFARI_ZONE",
     "EVENT_VIRIDIAN_GYM_OPEN", "EVENT_2ND_ROUTE22_RIVAL_BATTLE", "EVENT_BEAT_LANCES_ROOM_TRAINER_0",
     "EVENT_AUTOWALKED_INTO_LORELEIS_ROOM", "EVENT_AUTOWALKED_INTO_BRUNOS_ROOM",
     "EVENT_AUTOWALKED_INTO_AGATHAS_ROOM", "EVENT_LANCES_ROOM_LOCK_DOOR",
@@ -326,6 +331,7 @@ def main() -> None:
     result = {
         "story": STORY | {e: SCENE_LABELS[e] for e in needed if e in SCENE_LABELS},
         "either": EITHER,
+        "skippable": SKIPPABLE,
         "trainers": {e: needed[e] for e in sorted(fights, key=EVENT_IDS.get)},
         "doors": {e: needed[e] for e in sorted((e for e in needed if e in doors), key=EVENT_IDS.get)},
         "automatic": sorted((AUTOMATIC | leaders) - set(fights) - set(STORY), key=EVENT_IDS.get),
@@ -336,7 +342,7 @@ def main() -> None:
     missing = {e: sum(e not in g for g in games) for e in every if any(e not in g for g in games)}
     print({k: len(v) for k, v in result.items()}, f"; {len(games)} parties finies ; absents : {missing or 'aucun'}")
     head = ("# Événements obligatoires pour finir le jeu. Généré par scripts/gen_mandatory_events.py.\n"
-            "# story : histoire ; either : l'un des deux suffit ; trainers, doors : inévitables sur le\n"
+            "# story : histoire ; either : l'un des deux suffit ; skippable : histoire évitable ; trainers, doors : inévitables sur le\n"
             "# chemin de l'étape indiquée ; automatic : levés par le jeu en passant ; maps : où.\n")
     OUT.write_text(head + yaml.safe_dump(result, allow_unicode=True, sort_keys=False, width=110), encoding="utf-8")
 
