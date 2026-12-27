@@ -30,6 +30,7 @@ from pokeblue.knowledge.gen1_data import (
     ITEMS,
     MOVE_IDS,
     MOVES,
+    SPECIES,
     SPECIES_IDS,
     is_special_type,
     type_multiplier,
@@ -48,6 +49,14 @@ HEALING_ITEMS = ("FULL_RESTORE", "MAX_POTION", "HYPER_POTION", "SUPER_POTION", "
 FIXED_DAMAGE = {"SONICBOOM": 20, "DRAGON_RAGE": 40}
 LEVEL_DAMAGE = {"SEISMIC_TOSS", "NIGHT_SHADE"}
 STATUS_MOVE_SCORE = 0.1   # une attaque sans dégâts n'est choisie que faute de mieux
+
+
+MESSAGE_ROW = 12         # première ligne de la boîte de message
+
+
+def compact(text: str) -> str:
+    """Lettres et chiffres seuls, pour comparer un nom affiché à une constante."""
+    return "".join(c for c in text.upper() if c.isalnum())
 
 
 def move_score(move_id: int, user: BattleMon, target: BattleMon) -> float:
@@ -250,7 +259,8 @@ class BattleSkill(BaseSkill):
         self.pending_heal = False        # menu principal → sac pour se soigner
         self.heal_on_active = False      # objet choisi : la cible est le Pokémon actif
         self.throwing: int | None = None # Ball à lancer, sac ouvert pour cela
-        self.learning = 0                # attaque que le jeu propose d'apprendre
+        self.learning = 0                # attaque que le jeu propose d'apprendre…
+        self.learner: int | None = None  # … et à qui (place dans l'équipe)
         self.decision: int | None = None # action de haut niveau en cours d'exécution
         self.played = False              # animation de combat vue depuis la décision
         self.decided_at = 0
@@ -290,6 +300,7 @@ class BattleSkill(BaseSkill):
             # Le soin a eu lieu (message) : la liste suivante ne sera plus pour lui.
             # Pas avant : un A pressé pendant l'affichage du texte est ignoré par le jeu.
             self.heal_on_active = False
+            self._note_learner(state)
             return "a"
         screen = Screen(state.tilemap)
         if naming_screen(screen):
@@ -319,7 +330,14 @@ class BattleSkill(BaseSkill):
         if menu.index_of("SWITCH") >= 0:            # sous-menu d'un Pokémon de l'équipe
             return menu.press_towards(menu.index_of("SWITCH"))
         if "FORGOTTEN" in text and state.battle:    # quelle attaque oublier ?
-            return menu.press_towards(slot_to_forget(state.battle.player, self.learning) or 0)
+            # L'expérience se partage : celui qui apprend n'est pas toujours au combat. La
+            # liste affiche ses attaques.
+            shown = [compact(option.text) for option in menu.options]
+            learner = next((mon for mon in state.party
+                            if [compact(MOVES[m].name) for m in mon.moves if m] == shown), None)
+            if learner is None or not worth_learning(learner, self.learning):
+                return "b"               # « Abandon learning? » → OUI
+            return menu.press_towards(slot_to_forget(learner, self.learning))
         if menu.cursor_x == 0 and state.party and self.throwing is None:       # liste de l'équipe
             return self._choose_party_member(state, menu)
         if self.throwing is not None:
@@ -335,6 +353,13 @@ class BattleSkill(BaseSkill):
                 return button
         return "b"
 
+    def _note_learner(self, state: GameState) -> None:
+        """« CHARIZARD is trying to learn… » : le nom de celui qui apprend, lu dans le message."""
+        text = compact("".join(Screen(state.tilemap).text_rows(" ")[MESSAGE_ROW:]))
+        if "TRYINGTOLEARN" in text or text.endswith("IS"):
+            self.learner = next((i for i, mon in enumerate(state.party) if mon.species in SPECIES
+                                 and text.startswith(compact(SPECIES[mon.species].name))), self.learner)
+
     def _yes_no(self, state: GameState, text: str, menu: Menu) -> Button:
         no = menu.index_of("NO")
         if "NICKNAME" in text:
@@ -345,7 +370,8 @@ class BattleSkill(BaseSkill):
             return menu.press_towards(no)
         if "MAKE ROOM" in text or "DELETE AN OLDER MOVE" in text:
             learn = self._new_move(text)
-            worth = learn is not None and state.battle and worth_learning(state.battle.player, learn)
+            learner = state.party[self.learner] if self.learner is not None else state.battle and state.battle.player
+            worth = learn is not None and learner and worth_learning(learner, learn)
             self.learning = learn or 0
             return menu.press_towards(menu.index_of("YES") if worth else no)
         return menu.press_towards(menu.index_of("YES"))   # Use next POKéMON?, abandonner…
