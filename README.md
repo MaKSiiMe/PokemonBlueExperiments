@@ -96,7 +96,8 @@ Follow the results:
 ```bash
 pokeblue dashboard                        # progress curves and the 507 game events (mandatory ones highlighted), one HTML page
 pokeblue visuals --model runs/student/<name>/model.pt    # teacher and student side by side
-pokeblue track                            # runs and evaluations to MLflow (MLFLOW_TRACKING_URI)
+pokeblue track                            # runs, evaluations and models to MLflow (MLFLOW_TRACKING_URI)
+BACKUP_DEST=<host>:<folder> scripts/backup.sh   # games, models and evaluations to another machine
 ```
 
 Generated data can be rebuilt from pinned pokered commits: `scripts/gen_ram_symbols.py`, `scripts/gen_gen1_data.py` and `pokeblue build-knowledge`. The list of mandatory events comes from `scripts/gen_mandatory_events.py`, which also needs a recorded teacher game.
