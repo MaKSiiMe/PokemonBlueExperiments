@@ -71,7 +71,7 @@ sont décrites en YAML, chaque entrée citant son script, et testées :
     `wStatusFlags1`, objets masqués).
 
   Tous les verrous de l'histoire y figurent : Coupe, Flash (optionnel), Surf, Force,
-  Scope Sylphe, Pokéflûte et Ronflex, Dents d'Or et Parc Safari, Carte Magnétique,
+  Poképoupée (à la place du Scope Sylphe), Pokéflûte et Ronflex, Dents d'Or et Parc Safari, Carte Magnétique,
   Route Victoire.
 
   Les champs `approach` et `steps` décrivent comment déclencher chaque jalon. Ils

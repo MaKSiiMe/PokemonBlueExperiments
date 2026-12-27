@@ -108,7 +108,7 @@
  {
   "name": "Bike, Fly, Repel",
   "date": "2026-12-27",
-  "plot": true,
+  "plot": false,
   "runs": 9,
   "reached": {
    "beat_brock": 9,
@@ -133,6 +133,36 @@
    "beat_viridian_giovanni": 42500,
    "beat_lance": 51080,
    "beat_champion": 52720
+  }
+ },
+ {
+  "name": "Speedrun tips",
+  "date": "2026-12-27",
+  "plot": true,
+  "runs": 18,
+  "reached": {
+   "beat_brock": 18,
+   "beat_misty": 18,
+   "beat_lt_surge": 18,
+   "beat_erika": 18,
+   "beat_koga": 18,
+   "beat_sabrina": 18,
+   "beat_blaine": 18,
+   "beat_viridian_giovanni": 18,
+   "beat_lance": 18,
+   "beat_champion": 18
+  },
+  "median": {
+   "beat_brock": 5510,
+   "beat_misty": 12820,
+   "beat_lt_surge": 17835,
+   "beat_erika": 22665,
+   "beat_koga": 29755,
+   "beat_sabrina": 34845,
+   "beat_blaine": 36950,
+   "beat_viridian_giovanni": 37900,
+   "beat_lance": 43395,
+   "beat_champion": 44960
   }
  }
 ]

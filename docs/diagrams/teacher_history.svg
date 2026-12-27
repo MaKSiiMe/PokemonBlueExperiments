@@ -31,7 +31,7 @@
 <polyline class="l c1" style="fill:none" points="100.0,414.0 168.4,380.0 232.7,346.0 315.0,312.0 369.7,278.0 458.2,244.0 529.2,210.0 560.1,176.0 576.4,142.0 662.6,108.0 684.0,74.0"/>
 <circle class="c1" cx="684.0" cy="74.0" r="5"/><circle class="ring" cx="684.0" cy="74.0" r="6" fill="none" stroke-width="2"/>
 <text class="t" x="696.0" y="74.0" font-weight="600">On foot</text><text class="s" x="696.0" y="90.0">71,875 · 10/10 games</text>
-<polyline class="l c2" style="fill:none" points="100.0,414.0 154.4,380.0 224.2,346.0 266.9,312.0 314.0,278.0 378.2,244.0 423.9,210.0 438.1,176.0 445.3,142.0 515.0,108.0 528.4,74.0"/>
-<circle class="c2" cx="528.4" cy="74.0" r="5"/><circle class="ring" cx="528.4" cy="74.0" r="6" fill="none" stroke-width="2"/>
-<text class="t" x="540.4" y="74.0" font-weight="600">Bike, Fly, Repel</text><text class="s" x="540.4" y="90.0">52,720 · 9/9 games</text>
+<polyline class="l c2" style="fill:none" points="100.0,414.0 144.8,380.0 204.2,346.0 244.9,312.0 284.2,278.0 341.8,244.0 383.1,210.0 400.2,176.0 407.9,142.0 452.6,108.0 465.3,74.0"/>
+<circle class="c2" cx="465.3" cy="74.0" r="5"/><circle class="ring" cx="465.3" cy="74.0" r="6" fill="none" stroke-width="2"/>
+<text class="t" x="477.3" y="74.0" font-weight="600">Speedrun tips</text><text class="s" x="477.3" y="90.0">44,960 · 18/18 games</text>
 </svg>
