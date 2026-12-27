@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import statistics
 import time
 import urllib.error
@@ -158,6 +159,13 @@ def student_records(root: Path) -> list[Record]:
             path = root / f"logs/eval/student/{name}{suffix}.json"
             if path.exists():
                 record.metrics += game_metrics(json.loads(path.read_text(encoding="utf-8")), prefix)
+                record.artifacts.append(path)
+        # `<modèle>-<première>-<dernière graine>.json` : mêmes graines, donc comparables.
+        for path in sorted((root / "logs/eval/student").glob(f"{name}-*.json")):
+            seeds = path.stem.removeprefix(f"{name}-")
+            if re.fullmatch(r"\d+-\d+", seeds):
+                record.metrics += game_metrics(json.loads(path.read_text(encoding="utf-8")),
+                                               f"graines_{seeds}")
                 record.artifacts.append(path)
         records.append(record)
     for folder in ("brock2", "misty", "surge"):
