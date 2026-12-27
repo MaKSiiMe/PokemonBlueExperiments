@@ -24,6 +24,7 @@ l'overworld après une scène ou un combat).
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from pokeblue.knowledge.experience import exp_for_level, wild_danger, wild_exp, wild_share
@@ -54,7 +55,6 @@ from pokeblue.knowledge.navigation import (
 from pokeblue.knowledge.progression import (
     Milestone,
     missing_requirements,
-    next_milestone,
     open_milestones,
     required_level,
     rival_starter_name,
@@ -64,7 +64,7 @@ from pokeblue.skills.battle import HEALING_ITEMS, healing_item
 from pokeblue.skills.field import cave_squares, grass_squares, nurse_squares
 from pokeblue.skills.menus import quick_options
 from pokeblue.skills.moves import move_power
-from pokeblue.skills.navigation import FLY_COST, REPELS
+from pokeblue.skills.navigation import FLY_COST, REPELS, facing_squares
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
 
@@ -276,6 +276,7 @@ class Strategy:
     def __init__(self, config: StrategyConfig | None = None) -> None:
         self.config = config or StrategyConfig()
         self.defeats: Counter[str] = Counter()          # jalon → combats de dresseur perdus
+        self._reach: dict[tuple, bool] = {}             # objets facultatifs encore accessibles
         self._training: tuple[tuple, str | None] | None = None
 
     def defeated(self, state: GameState) -> None:
@@ -286,15 +287,30 @@ class Strategy:
     def milestone(self, state: GameState) -> Milestone | None:
         """Premier jalon ouvert. Contre un adversaire qui a l'avantage du type, on fait
         d'abord ce qui reste faisable ailleurs : l'expérience y est meilleure que dans l'herbe."""
-        first = next_milestone(state)
+        first = next(self._open(state), None)
         if first is not None and first.cost > state.money:       # faire d'abord ce qui rapporte
-            first = next((m for m in open_milestones(state) if m.cost <= state.money), first)
+            first = next((m for m in self._open(state) if m.cost <= state.money), first)
         if first is None or not state.party or not outmatched(state, first) \
                 or max_level(state) >= self.target_level(state, first):
             return first
         progress = Progress.from_state(state)
-        return next((m for m in open_milestones(progress)
+        return next((m for m in self._open(state)
                      if m.cost <= state.money and not outmatched(state, m) and not missing_requirements(m, progress)), first)
+
+    def _open(self, state: GameState) -> Iterator[Milestone]:
+        """Jalons ouverts, sans les objets facultatifs que l'on ne peut plus atteindre : après
+        un soin à Azuria, les corniches interdisent de revenir au Mont Sélénite."""
+        return (m for m in open_milestones(state) if not m.pickup or self._within_reach(state, m))
+
+    def _within_reach(self, state: GameState, m: Milestone) -> bool:
+        key = (m.id, state.map_id, state.x, state.y, state.event_flags)
+        if key not in self._reach:
+            nav = Navigator.from_state(state)
+            obj = next(o for o in load_map(m.target_map).objects if o.name == m.approach["object"])
+            squares = facing_squares(nav, m.target_map, obj.x, obj.y)
+            path, lever = nav.reach(Square(_here(state), state.x, state.y), squares.__contains__)
+            self._reach[key] = path is not None or lever is not None
+        return self._reach[key]
 
     def target_level(self, state: GameState, m: Milestone) -> int:
         margin = self.config.train_margin + (self.config.outmatched_margin if outmatched(state, m) else 0)

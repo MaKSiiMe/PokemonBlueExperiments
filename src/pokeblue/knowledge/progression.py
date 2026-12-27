@@ -37,6 +37,7 @@ class Milestone:
     starter_levels: dict = field(default_factory=dict)   # starter du joueur → niveau conseillé
     cost: int = 0                                # argent à avoir pour l'accomplir
     optional: bool = False
+    pickup: bool = False                         # à abandonner s'il n'est plus accessible
     approach: dict | None = None                 # voir l'en-tête de progression.yaml
     steps: tuple[dict, ...] = ()
 
@@ -79,6 +80,7 @@ def milestones() -> tuple[Milestone, ...]:
             requires_abilities=abilities, requires=requires,
             recommended_level=m.get("recommended_level"), starter_levels=m.get("starter_levels", {}),
             cost=m.get("cost", 0), optional=m.get("optional", False),
+            pickup=m.get("pickup", False),
             approach=m.get("approach"), steps=tuple(m.get("steps", ())),
         ))
     return tuple(out)

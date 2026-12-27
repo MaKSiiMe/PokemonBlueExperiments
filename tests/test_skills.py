@@ -7,6 +7,7 @@ import pytest
 
 from pokeblue.knowledge.gen1_data import (
     CHARMAP,
+    EVENT_IDS,
     ITEM_IDS,
     MAP_IDS,
     MOVE_IDS,
@@ -198,6 +199,27 @@ def test_a_new_move_keeps_type_coverage():
     assert not worth_learning(full, MOVE_IDS["LEER"])
 
 
+def test_a_benched_pokemon_learns_its_own_moves():
+    """Dracaufeu gagne un niveau depuis le banc : l'attaque à oublier se choisit chez lui, pas
+    chez Électhor. Le jeu refusait Force (CS) sans fin, 33 000 actions devant Olga."""
+    bench = mon("CHARIZARD", level=55, moves=("EARTHQUAKE", "CUT", "EMBER", "STRENGTH"))
+    party = [bench, mon("ZAPDOS", level=50, moves=("THUNDERSHOCK", "DRILL_PECK", "THUNDERBOLT"))]
+    fight = Battle(kind=sym.TRAINER_BATTLE, battle_type=0, player=battle_mon("ZAPDOS", moves=("DRILL_PECK",)),
+                   enemy=battle_mon("DEWGONG"), player_party_index=1, enemy_party_count=5)
+    skill = BattleSkill()
+    message = state(screen((1, 14, "CHARIZARD is"), (1, 16, "trying to learn")), party=party, battle=fight)
+    skill.start(Goal("battle"), message)
+    skill._note_learner(message)
+    assert skill.learner == 0
+    listed = state(screen(*box(4, 4, ["▶EARTHQUAKE", " CUT", " EMBER", " STRENGTH"], 14),
+                          (1, 14, "Which move should"), (1, 16, "be forgotten?")), party=party, battle=fight)
+    menu = read_menu(Screen(listed.tilemap))
+    skill.learning = MOVE_IDS["FLAMETHROWER"]
+    assert skill._menu(listed, Screen(listed.tilemap), menu) == "down"      # vers Flammèche
+    skill.learning = MOVE_IDS["LEER"]
+    assert skill._menu(listed, Screen(listed.tilemap), menu) == "b"         # rien à y gagner
+
+
 def test_no_healing_when_nothing_can_hit():
     gengar = battle_mon("GENGAR", level=56)
     def wants(moves):
@@ -291,6 +313,18 @@ def test_tms_are_taught_once_to_the_right_pokemon():
     assert tm_to_teach(fresh) == Goal("teach", {"item": "TM_BODY_SLAM", "move": "BODY_SLAM", "party_index": 0})
     assert "TM_BODY_SLAM" not in sellable(fresh)
     assert tm_to_teach(taught) is None and "TM_BODY_SLAM" in sellable(taught)
+
+
+def test_a_pickup_out_of_reach_is_dropped():
+    """D'Azuria, les corniches interdisent de revenir au Mont Sélénite : la partie s'arrêtait là."""
+    done = {"get_starter", "rival_oaks_lab", "get_oaks_parcel", "get_pokedex", "beat_brock", "cross_mt_moon"}
+    flags = sum(1 << EVENT_IDS[e] for e in {e for m in done for e in milestone(m).completes_when[0].get("events", ())})
+    kw = dict(party=[mon("CHARMELEON", level=20)], event_flags=flags, badges=1 << sym.BIT_BOULDERBADGE,
+              rival_starter=SPECIES_IDS["SQUIRTLE"])
+    beside = state(map_id=MAP_IDS["MT_MOON_B2F"], x=13, y=7, **kw)
+    assert Strategy().milestone(beside).id == "get_tm_mega_punch"
+    gone = state(map_id=MAP_IDS["CERULEAN_POKECENTER"], x=3, y=3, **kw)
+    assert Strategy().milestone(gone).id == "beat_cerulean_rival"
 
 
 def test_rare_candies_wait_for_the_league():

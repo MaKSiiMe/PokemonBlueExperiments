@@ -15,6 +15,7 @@
 #   starter_levels  : niveau conseillé propre à un starter du joueur, prioritaire
 #   cost            : argent nécessaire (achat) ; sans lui, on passe au jalon ouvert suivant
 #   optional        : jalon utile mais non bloquant
+#   pickup          : objet facultatif au bord de la route, abandonné s'il n'est plus accessible
 #   approach        : comment déclencher l'action (baseline scriptée, Phase 3) :
 #                     map (défaut : carte cible), squares (cases de déclenchement d'un
 #                     script, relevées dans scripts/*.asm), object (objet à aborder),
@@ -84,6 +85,7 @@ milestones:
   # fois l'occasion passée, le jalon est réputé fait : on n'y revient pas.
   - id: get_tm_mega_punch
     description: Ramasser la CT01 Ultimapoing au Mont Sélénite (Salamèche, Carapuce)
+    pickup: true
     requires: {milestones: [cross_mt_moon]}
     target: {map: MT_MOON_B2F}
     completes_when_any:
@@ -128,6 +130,7 @@ milestones:
   # ── Carmin ───────────────────────────────────────────────────────────────────
   - id: get_tm_body_slam
     description: Ramasser la CT08 Plaquage dans une cabine de l'Océane
+    pickup: true
     requires: {milestones: [get_ss_ticket]}
     target: {map: SS_ANNE_1F_ROOMS}
     completes_when_any:
@@ -282,6 +285,7 @@ milestones:
 
   - id: get_tower_candy
     description: Ramasser le Super Bonbon de la Tour Pokémon (6F)
+    pickup: true
     requires: {milestones: [get_poke_doll, pokemon_tower_rival]}
     target: {map: POKEMON_TOWER_6F}
     completes_when_any:
@@ -375,6 +379,7 @@ milestones:
 
   - id: get_tm_earthquake
     description: Ramasser la CT26 Séisme à Sylphe SARL (10F)
+    pickup: true
     requires: {milestones: [get_card_key]}
     target: {map: SILPH_CO_10F}
     completes_when_any:
@@ -385,6 +390,7 @@ milestones:
 
   - id: get_silph_candy
     description: Ramasser le Super Bonbon de Sylphe SARL (10F)
+    pickup: true
     requires: {milestones: [get_card_key]}
     target: {map: SILPH_CO_10F}
     completes_when_any:
@@ -449,6 +455,7 @@ milestones:
 
   - id: get_tm_blizzard
     description: Ramasser la CT14 Blizzard au sous-sol du Manoir (Carapuce, contre Peter)
+    pickup: true
     requires: {milestones: [get_secret_key]}
     target: {map: POKEMON_MANSION_B1F}
     completes_when_any:

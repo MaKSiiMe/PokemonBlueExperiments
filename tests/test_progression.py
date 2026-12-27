@@ -118,6 +118,12 @@ def test_pickups_are_skipped_when_useless_or_missed():
     assert punch.done(Progress(events=1 << EVENT_IDS["EVENT_BEAT_CERULEAN_RIVAL"], starter="CHARMANDER"))
 
 
+def test_only_pickups_may_be_dropped_so_nothing_can_require_one():
+    pickups = {m.id for m in milestones() if m.pickup}
+    assert len(pickups) == 6 and not any(pickups & set(m.requires_milestones) for m in milestones())
+    assert all("object" in milestone(m).approach for m in pickups)
+
+
 def test_missing_requirements_name_the_blocker():
     # Badge Cascade et CS01 sans Coupe apprise : le Major Bob est bloqué par l'arbre.
     done = {"get_starter", "rival_oaks_lab", "get_oaks_parcel", "get_pokedex", "beat_brock",
