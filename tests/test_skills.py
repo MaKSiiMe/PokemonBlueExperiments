@@ -29,7 +29,7 @@ from pokeblue.orchestrator.strategy import (
 from pokeblue.skills.base import BaseSkill, Goal, SkillStatus
 from pokeblue.skills.battle import BattleSkill, ScriptedBattlePolicy, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
-from pokeblue.skills.field import PACES_PER_PAUSE, TrainSkill
+from pokeblue.skills.field import cave_squares
 from pokeblue.skills.menu_reader import read_menu
 from pokeblue.skills.menus import bag_button, item_label, quick_options
 from pokeblue.skills.moves import crit_factor, move_power, slot_to_forget, worth_learning
@@ -396,12 +396,11 @@ def test_only_way_is_retried_after_a_refused_step():
     assert [nav.act(here) for _ in range(8)] == ["up"] * 8
 
 
-def test_training_walk_breaks_its_rhythm():
-    skill = TrainSkill()
+def test_never_trains_where_the_game_turns_encounters_off():
+    """Mont Sélénite, salle des fossiles : 18 000 actions sans un seul combat."""
     here = state(map_id=MAP_IDS["MT_MOON_B2F"], x=12, y=8)
-    skill.start(Goal("train", {"map": "MT_MOON_B2F", "until_level": 21}), here)
-    buttons = [skill.act(here) for _ in range(2 * PACES_PER_PAUSE)]
-    assert buttons.count(None) == 2
+    squares = set(cave_squares(here, "MT_MOON_B2F"))
+    assert squares and not squares & {(x, y) for x in range(11, 15) for y in range(5, 9)}
 
 
 def test_a_is_not_pressed_while_the_start_menu_is_drawn(monkeypatch):
