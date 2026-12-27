@@ -13,11 +13,15 @@ Le skill réussit dès que le jeu est revenu dans l'overworld.
 
 from __future__ import annotations
 
+import re
+
 from pokeblue.skills.base import BaseSkill, Button
 from pokeblue.skills.menu_reader import read_menu, screen_text
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
+
+FLOOR = re.compile(r"B?\d+F")
 
 
 def answer_yes_no(text: str, prefer: str | None = None) -> str:
@@ -41,6 +45,8 @@ def dialog_button(state: GameState, prefer: str | None = None,
         return "a"
     if choose and menu.index_of(choose) >= 0:
         return menu.press_towards(menu.index_of(choose))
+    if choose and FLOOR.fullmatch(choose) and any(FLOOR.fullmatch(o.text) for o in menu.options):
+        return "down"                  # ascenseur : quatre étages affichés, la liste défile
     yes, no = menu.index_of("YES"), menu.index_of("NO")
     if yes >= 0 and no >= 0:
         answer = answer_yes_no(screen_text(screen), prefer)

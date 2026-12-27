@@ -10,7 +10,7 @@ frame et validées sur le jeu de savestates étiquetés de `configs/states/modes
               boîte de texte (spirale d'entrée en combat).
   Combat      curseur ▶ et cadre « TYPE/ » (ou « disabled! ») → BATTLE_MOVE_MENU ; curseur ▶ →
               BATTLE_MENU (menu principal, sac, équipe, oui/non) ; sinon BATTLE_ANIM
-              (animations et messages de combat).
+              (animations et messages de combat, fiche du Pokédex après une capture).
   Hors combat curseur ▶ → MENU ; tuiles d'interface (cadre, police) → DIALOG ;
               sinon OVERWORLD.
 """
@@ -31,6 +31,7 @@ _FADE_ENTRY_SIZE = 3
 # Cadre d'information du menu des attaques : type de l'attaque sous le curseur, ou
 # « disabled! » si elle est sous Entrave (DisabledText, engine/battle/core.asm).
 MOVE_MENU_MARKERS = ("TYPE/", "disabled!")
+POKEDEX_ENTRY = "№"   # fiche du Pokédex après une capture : ni cadre ni curseur (▼ clignote)
 
 
 class Mode(Enum):
@@ -67,7 +68,7 @@ def detect_mode(state: GameState) -> Mode:
             if any(screen.contains_text(marker) for marker in MOVE_MENU_MARKERS):
                 return Mode.BATTLE_MOVE_MENU
             return Mode.BATTLE_MENU
-        if screen.has_text_box:
+        if screen.has_text_box or screen.contains_text(POKEDEX_ENTRY):
             return Mode.BATTLE_ANIM
         return Mode.TRANSITION
 

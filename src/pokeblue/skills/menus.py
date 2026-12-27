@@ -10,6 +10,7 @@ qu'affiche l'écran, jamais par une séquence de boutons aveugle.
 from __future__ import annotations
 
 from pokeblue.knowledge.gen1_data import ITEM_IDS, ITEMS, MOVE_IDS, MOVES
+from pokeblue.knowledge.maps import load_map
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.menu_reader import Menu, read_menu, screen_text
@@ -19,6 +20,10 @@ from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
 
 FIRST_HM, FIRST_TM = ITEM_IDS["HM_CUT"], ITEM_IDS["TM_MEGA_PUNCH"]   # HM01, TM01
+
+
+# Attaques des CS (HM_CUT…HM_FLASH) : une fois apprises, le jeu refuse de les effacer.
+HM_MOVES = {ITEMS[i].removeprefix("HM_") for i in range(FIRST_HM, FIRST_TM) if i in ITEMS}
 
 
 def item_label(item_id: int) -> str:
@@ -64,7 +69,9 @@ def weakest_move_slot(mon: PartyMon) -> int:
             return -1.0
         stab = 1.5 if move.type in mon.types else 1.0
         return move.power * stab * move.accuracy / 100
-    return min(range(len(mon.moves)), key=value)
+    # Une CS ne s'oublie pas (« HM techniques can't be deleted! »).
+    slots = [i for i, move in enumerate(mon.moves) if not move or MOVES[move].name not in HM_MOVES]
+    return min(slots, key=value)
 
 
 def _start_menu(menu: Menu) -> bool:
@@ -170,6 +177,47 @@ class FieldMoveSkill(BaseSkill):
         return "b"
 
 
+class MedicineSkill(BaseSkill):
+    """Utiliser hors combat l'objet de soin `item` du sac sur le Pokémon `party_index`."""
+
+    name = "medicine"
+    budget_steps = 200
+    handles_menus = True
+
+    def start(self, goal: Goal, state: GameState) -> None:
+        super().start(goal, state)
+        self.item = ITEM_IDS[goal["item"]]
+        self.before = state.item_count(self.item)
+
+    def _act(self, state: GameState) -> Button | None:
+        mode = detect_mode(state)
+        if mode is Mode.TRANSITION or (mode is Mode.OVERWORLD and state.scripted):
+            return None
+        used = state.item_count(self.item) < self.before
+        if mode is Mode.OVERWORLD:
+            if used:
+                self.done = True
+                return None
+            if not self.before:
+                self.fail(f"{self.goal['item']} absent du sac")
+                return None
+            return "start"
+        if mode is Mode.DIALOG:
+            return "a"
+        menu = read_menu(Screen(state.tilemap))
+        if menu is None:
+            return "a"
+        if used:
+            return "b"
+        if _start_menu(menu):
+            return menu.press_towards(menu.index_of("ITEM"))
+        if menu.index_of("USE") >= 0 and menu.index_of("TOSS") >= 0:
+            return menu.press_towards(menu.index_of("USE"))
+        if _party_list(menu, state):
+            return _party_button(menu, self.goal.get("party_index", 0))
+        return bag_button(menu, state, self.item)
+
+
 def _price_below(screen: Screen, row: int) -> int | None:
     """Prix affiché sous une ligne de la liste d'une boutique (« ¥300 »)."""
     if row + 1 >= len(screen.text_rows()):
@@ -180,7 +228,8 @@ def _price_below(screen: Screen, row: int) -> int | None:
 
 
 class BuySkill(Navigating, BaseSkill):
-    """Acheter `quantity` exemplaires de `item` auprès du vendeur `clerk` de `map`.
+    """Vendre les objets `sell` du sac, puis acheter `quantity` exemplaires de `item`, auprès
+    du vendeur `clerk` de `map`.
 
     Achat à l'unité (quantité 1 validée par A) : plus lent qu'une saisie de quantité,
     mais sans état caché. S'arrête quand l'argent ne suffit plus."""
@@ -197,6 +246,10 @@ class BuySkill(Navigating, BaseSkill):
         self.target = state.item_count(self.item) + goal.get("quantity", 1)
         self.finished = False                  # assez acheté (ou plus d'argent) : sortir
         self.talked = False
+        self.selling = False                   # liste du sac ouverte par SELL
+
+    def _to_sell(self, state: GameState) -> int | None:
+        return next((ITEM_IDS[i] for i in self.goal.get("sell", ()) if state.item_count(ITEM_IDS[i])), None)
 
     def _act(self, state: GameState) -> Button | None:
         mode = detect_mode(state)
@@ -226,17 +279,33 @@ class BuySkill(Navigating, BaseSkill):
         if self.menu_choice and menu.index_of(self.menu_choice) >= 0:     # étage d'ascenseur
             return menu.press_towards(menu.index_of(self.menu_choice))
         if menu.index_of("BUY") >= 0 and menu.index_of("QUIT") >= 0:
+            self.selling = self._to_sell(state) is not None
+            if self.selling:
+                return menu.press_towards(menu.index_of("SELL"))
             return menu.press_towards(menu.index_of("QUIT" if self.finished else "BUY"))
         if menu.index_of("YES") >= 0 and menu.index_of("NO") >= 0:
             return menu.press_towards(menu.index_of("YES"))
+        if self.selling:
+            junk = self._to_sell(state)
+            return "b" if junk is None else bag_button(menu, state, junk)
         index = menu.index_of(item_label(self.item))
-        if self.finished or index < 0:
+        if self.finished:
             return "b"
+        if index < 0:
+            return self._scroll(menu)
         price = _price_below(screen, menu.options[index].row)
         if price is not None and state.money < price:
             self.finished = True
             return "b"
         return menu.press_towards(index)
+
+    def _scroll(self, menu: Menu) -> Button:
+        """Article hors de l'écran (4 lignes visibles) : faire défiler la liste du vendeur."""
+        clerk = next(o for o in load_map(self.goal["map"]).objects if o.name == self.goal["clerk"])
+        shown = [i for i, name in enumerate(clerk.mart or ()) if menu.index_of(item_label(ITEM_IDS[name])) >= 0]
+        if not shown or self.goal["item"] not in clerk.mart:
+            return "b"
+        return "down" if clerk.mart.index(self.goal["item"]) > shown[0] else "up"
 
 
 class UseItemSkill(Navigating, BaseSkill):
