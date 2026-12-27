@@ -43,7 +43,6 @@ SCENES = {
     "EVENT_BEAT_CERULEAN_RIVAL": ("CERULEAN_CITY", [(20, 6), (21, 6)]),              # CeruleanCityCoords2
     "EVENT_BEAT_CERULEAN_ROCKET_THIEF": ("CERULEAN_CITY", [(30, 7), (30, 9)]),       # CeruleanCityCoords1
     "EVENT_GOT_NUGGET": ("ROUTE_24", [(10, 15)]),                                    # Route24DefaultScript
-    "EVENT_BEAT_ROUTE24_ROCKET": ("ROUTE_24", [(10, 15)]),
     "EVENT_BEAT_MT_MOON_EXIT_SUPER_NERD": ("MT_MOON_B2F", [(13, 8)]),                # MtMoonB2FDefaultScript
     "EVENT_BEAT_POKEMON_TOWER_RIVAL": ("POKEMON_TOWER_2F", [(15, 5), (14, 6)]),
     "EVENT_BEAT_SILPH_CO_RIVAL": ("SILPH_CO_7F", [(3, 2), (3, 3)]),
@@ -98,12 +97,13 @@ SKIPPABLE = {
     "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0": "Battre le 1er garde de Giovanni",
     "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_1": "Battre le 2e garde de Giovanni",
     "EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI": "Battre Giovanni au Repaire",
+    # La Pépite est donnée avant le combat : on peut le perdre, le Rocket n'arrête plus (Route24.asm).
+    "EVENT_BEAT_ROUTE24_ROCKET": "Battre le Rocket du pont",
 }
 SCENE_LABELS = {
     "EVENT_BEAT_CERULEAN_RIVAL": "Battre le rival à Azuria",
     "EVENT_BEAT_CERULEAN_ROCKET_THIEF": "Battre le voleur Rocket d'Azuria",
     "EVENT_GOT_NUGGET": "Recevoir la Pépite du pont",
-    "EVENT_BEAT_ROUTE24_ROCKET": "Battre le Rocket du pont",
     "EVENT_BEAT_MT_MOON_EXIT_SUPER_NERD": "Battre l'Intello aux fossiles",
     "EVENT_BEAT_POKEMON_TOWER_RIVAL": "Battre le rival à la Tour",
     "EVENT_BEAT_SILPH_CO_RIVAL": "Battre le rival à Sylphe SARL",
