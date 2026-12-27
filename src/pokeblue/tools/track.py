@@ -135,6 +135,12 @@ def game_metrics(results: list[dict], prefix: str) -> list[tuple[str, float, int
     return out
 
 
+def seed_evaluations(folder: Path, name: str) -> dict[str, Path]:
+    """« première-dernière graine » → évaluation du modèle `name` sur ces graines."""
+    found = {p.stem.removeprefix(f"{name}-"): p for p in sorted(folder.glob(f"{name}-*.json"))}
+    return {seeds: p for seeds, p in found.items() if re.fullmatch(r"\d+-\d+", seeds)}
+
+
 def student_records(root: Path) -> list[Record]:
     records = []
     for metrics_file in sorted((root / "runs/student").glob("*/metrics.json")):
@@ -161,12 +167,10 @@ def student_records(root: Path) -> list[Record]:
                 record.metrics += game_metrics(json.loads(path.read_text(encoding="utf-8")), prefix)
                 record.artifacts.append(path)
         # `<modèle>-<première>-<dernière graine>.json` : mêmes graines, donc comparables.
-        for path in sorted((root / "logs/eval/student").glob(f"{name}-*.json")):
-            seeds = path.stem.removeprefix(f"{name}-")
-            if re.fullmatch(r"\d+-\d+", seeds):
-                record.metrics += game_metrics(json.loads(path.read_text(encoding="utf-8")),
-                                               f"graines_{seeds}")
-                record.artifacts.append(path)
+        for seeds, path in seed_evaluations(root / "logs/eval/student", name).items():
+            record.metrics += game_metrics(json.loads(path.read_text(encoding="utf-8")),
+                                           f"graines_{seeds}")
+            record.artifacts.append(path)
         records.append(record)
     for folder in ("brock2", "misty", "surge"):
         metas = [json.loads(f.read_text(encoding="utf-8"))

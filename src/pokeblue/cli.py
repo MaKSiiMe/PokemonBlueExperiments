@@ -11,6 +11,7 @@
     pokeblue battle-bench  compare politiques de combat scriptée et apprise
     pokeblue student-record  parties du professeur enregistrées pour l'élève (modèle unique)
     pokeblue visuals       vidéo et figures : professeur et élève comparés
+    pokeblue dashboard     page de courbes : progression des modèles en jeu
     pokeblue track         envoie runs, évaluations et figures dans MLflow
     pokeblue student-train / student-eval  imitation de l'élève, parties jouées seul
     pokeblue league-bench  Conseil 4 enchaîné (PV, PP et objets conservés d'un combat à l'autre)
@@ -25,6 +26,7 @@ from pokeblue.tools import (
     battle_bench,
     build_knowledge,
     collect_battles,
+    dashboard,
     evaluate,
     forge_battles,
     league_bench,
@@ -55,6 +57,7 @@ COMMANDS = {
     "student-reencode": (student_reencode, "observation recalculée en rejouant les parties"),
     "track": (track, "envoie les runs et les évaluations dans MLflow"),
     "visuals": (visuals, "vidéo et figures : professeur et élève comparés"),
+    "dashboard": (dashboard, "page de courbes : progression des modèles en jeu"),
     "battle-bench": (battle_bench, "compare des politiques de combat sur des départs de test"),
 }
 

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokemonBlue : progression des modèles</title>
+<style>
+:root { color-scheme: light; --page:#f9f9f9; --card:#ffffff; --ink:#191919; --soft:#666666; --grid:#e7e7e7;
+  --new:#257de0; --old:#f47230; --heat:37 125 224; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#0b0b0b; --card:#191919; --ink:#efefef;
+  --soft:#9c9c9c; --grid:#303030; --new:#338ced; --old:#e76624; --heat:51 140 237; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width:1180px; margin:0 auto; padding:32px 20px 64px; }
+h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:17px; margin:40px 0 4px; } h3 { font-size:14px; margin:0 0 2px; }
+p { margin:0 0 12px; max-width:75ch; } .soft { color:var(--soft); }
+.hero { font-size:56px; font-weight:600; line-height:1.1; margin:20px 0 0; }
+.filters { display:flex; flex-wrap:wrap; gap:16px; margin:16px 0; align-items:end; }
+label { display:grid; gap:4px; font-size:13px; color:var(--soft); }
+select { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--grid); border-radius:6px; padding:7px 10px; }
+.two { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr)); gap:16px; }
+.card { background:var(--card); border-radius:8px; padding:16px; min-width:0; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:13px; margin:0 0 12px; }
+.key { display:inline-block; width:18px; height:0; border-top:2px solid; vertical-align:middle; margin-right:6px; }
+.key.ref { border-top-style:dashed; }
+svg { display:block; width:100%; height:auto; overflow:visible; } svg text { fill:var(--soft); font-size:12px; }
+svg .value { fill:var(--ink); font-weight:600; }
+svg:focus-visible, select:focus-visible, .scroll:focus-visible { outline:2px solid var(--new); outline-offset:2px; }
+.scroll { overflow-x:auto; } table { border-collapse:separate; border-spacing:2px; font-size:13px; font-variant-numeric:tabular-nums; }
+th { font-weight:500; text-align:left; padding:4px 8px; white-space:nowrap; } thead th { color:var(--soft); vertical-align:bottom; white-space:normal; line-height:1.25; }
+thead th:not(:first-child) { text-align:center; padding:4px 2px; }
+td { text-align:center; padding:5px 8px; min-width:58px; border-radius:3px; }
+th:first-child { position:sticky; left:0; background:var(--card); }
+video, img { width:100%; border-radius:6px; display:block; }
+#tip { position:fixed; pointer-events:none; background:var(--card); border:1px solid var(--grid); border-radius:6px;
+  padding:8px 10px; font-size:13px; box-shadow:0 2px 10px rgb(0 0 0 / .15); display:none; z-index:5; max-width:290px; }
+#tip b { margin-right:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Progression des modèles dans Pokémon Bleu</h1>
+  <p class="soft" id="sub"></p>
+  <p class="hero" id="hero"></p>
+  <p id="heroText"></p>
+
+  <div class="filters">
+    <label>Modèle<select id="b"></select></label>
+    <label>Comparé à<select id="a"></select></label>
+    <label>Étape suivie<select id="m"></select></label>
+  </div>
+  <p class="soft" id="basis"></p>
+  <div class="legend" id="legend"></div>
+  <div class="two">
+    <div class="card"><h3>Avancée moyenne dans le jeu</h3><p class="soft">Étapes franchies selon le nombre d'actions jouées</p><div id="mean"></div></div>
+    <div class="card"><h3 id="oneTitle"></h3><p class="soft">Part des parties qui y sont arrivées, selon le nombre d'actions</p><div id="one"></div></div>
+  </div>
+
+  <h2>De version en version</h2>
+  <p class="soft">Part des parties réussies pour chaque version entraînée, dans l'ordre chronologique. Les points colorés sont les deux modèles choisis. Les graines et la durée maximale changent selon les versions : un petit écart ne prouve rien.</p>
+  <div class="two" id="versions"></div>
+
+  <h2>Détail par étape</h2>
+  <p class="soft">Pourcentage de parties qui atteignent chaque étape. Un tiret : l'évaluation s'arrêtait avant.</p>
+  <div class="card scroll" tabindex="0" role="region" aria-label="Tableau par étape"><table id="table"></table></div>
+
+  <div id="media"></div>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const DATA = /*DATA*/null;
+const NS = "http://www.w3.org/2000/svg", $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const html = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const pct = v => Math.round(v * 100) + " %", num = v => Math.round(v).toLocaleString("fr-FR");
+const IDS = DATA.milestones.map(m => m.id), NAME = Object.fromEntries(DATA.milestones.map(m => [m.id, m.label]));
+const MODELS = DATA.models, by = Object.fromEntries(MODELS.map(m => [m.name, m]));
+const played = (m, id) => IDS.indexOf(id) <= IDS.indexOf(m.goal);
+const rate = (games, id) => games.filter(g => id in g.milestones).length / games.length;
+
+function tip(ev, title, rows) {
+  const t = $("tip"); t.replaceChildren(html("div", title, "soft"));
+  for (const [value, label, color, ref] of rows) { const d = html("div");
+    if (color) { const k = html("span", null, "key" + (ref ? " ref" : "")); k.style.borderColor = color; d.append(k); }
+    d.append(html("b", value), html("span", label, "soft")); t.append(d); }
+  t.style.display = "block";
+  const w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.max(8, Math.min(ev.clientX + 14, innerWidth - w - 8)) + "px";
+  t.style.top = Math.max(8, Math.min(ev.clientY + 14, innerHeight - h - 8)) + "px";
+}
+const hide = () => { $("tip").style.display = "none"; };
+
+function curves(box, series, yMax, fmt, ticks, label) {
+  const W = 520, H = 290, L = 44, R = 52, T = 12, B = 40, xMax = Math.max(...series.map(s => s.end));
+  const x = v => L + v / xMax * (W - L - R), y = v => H - B - v / yMax * (H - T - B);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img", "aria-label": label + " : " + series.map(s => `${s.name} finit à ${fmt(s.at(s.end))}`).join(", ") });
+  for (const v of ticks) { svg.append(el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)" }),
+    el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, fmt(v))); }
+  for (let v = 0; v <= xMax; v += 10000) svg.append(el("text", { x: x(v), y: H - B + 18, "text-anchor": "middle" }, num(v)));
+  svg.append(el("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle" }, "actions jouées"));
+  const ends = [];
+  for (const s of series) {
+    let d = `M${x(0)},${y(s.at(0))}`;
+    for (const p of s.steps) if (p <= s.end) d += `H${x(p).toFixed(1)}V${y(s.at(p)).toFixed(1)}`;
+    d += `H${x(s.end).toFixed(1)}`;
+    svg.append(el("path", { d, fill: "none", stroke: s.color, "stroke-width": s.ref ? 1.5 : 2, "stroke-linejoin": "round", ...(s.ref ? { "stroke-dasharray": "6 4" } : {}) }));
+    if (!s.ref) ends.push({ x: x(s.end), y: y(s.at(s.end)), s });
+  }
+  ends.sort((p, q) => p.y - q.y);
+  const close = ends.length > 1 && ends[1].y - ends[0].y < 15 && Math.abs(ends[0].x - ends[1].x) < 60;
+  ends.forEach((p, i) => { svg.append(el("circle", { cx: p.x, cy: p.y, r: 4, fill: p.s.color, stroke: "var(--card)", "stroke-width": 2 }));
+    if (!close) svg.append(el("text", { x: p.x + 8, y: p.y + 4, class: "value" }, fmt(p.s.at(p.s.end)))); });
+  const cross = el("line", { y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden" }); svg.append(cross);
+  let pos = xMax / 2;
+  const show = (ev) => { cross.setAttribute("x1", x(pos)); cross.setAttribute("x2", x(pos)); cross.setAttribute("visibility", "visible");
+    tip(ev, `après ${num(pos)} actions`, series.map(s => [fmt(s.at(Math.min(pos, s.end))), s.name, s.color, s.ref])); };
+  const off = () => { cross.setAttribute("visibility", "hidden"); hide(); };
+  svg.addEventListener("pointermove", ev => { const r = svg.getBoundingClientRect();
+    const v = ((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * xMax;
+    pos = Math.max(0, Math.min(xMax, Math.round(v / 250) * 250)); show(ev); });
+  svg.addEventListener("pointerleave", off); svg.addEventListener("blur", off);
+  svg.addEventListener("keydown", ev => { const step = { ArrowLeft: -1000, ArrowRight: 1000 }[ev.key]; if (!step) return;
+    ev.preventDefault(); pos = Math.max(0, Math.min(xMax, pos + step)); const r = svg.getBoundingClientRect();
+    show({ clientX: r.left + x(pos) / W * r.width, clientY: r.top + r.height / 3 }); });
+  box.replaceChildren(svg);
+}
+
+function serie(name, games, color, ref, ids) {
+  const all = games.flatMap(g => ids.filter(i => i in g.milestones).map(i => g.milestones[i])).sort((p, q) => p - q);
+  const at = v => { let lo = 0, hi = all.length; while (lo < hi) { const k = (lo + hi) >> 1; if (all[k] <= v) lo = k + 1; else hi = k; } return lo / games.length; };
+  return { name, color, ref, steps: [...new Set(all)], at, end: Math.max(...games.map(g => g.steps)) };
+}
+
+function versions(a, b) {
+  $("versions").replaceChildren(...["beat_brock", "beat_misty", "get_hm01_cut", "beat_lt_surge"].filter(i => IDS.includes(i)).map(id => {
+    const list = MODELS.filter(m => played(m, id)), W = 520, H = 190, L = 44, R = 46, T = 14, B = 26;
+    const x = i => L + 6 + (list.length < 2 ? 0 : i / (list.length - 1) * (W - L - R - 12)), y = v => H - B - v * (H - T - B);
+    const card = html("div", null, "card"), svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${NAME[id]} par version, valeurs dans le tableau plus bas` });
+    card.append(html("h3", NAME[id]), svg);
+    for (const v of [0, .5, 1]) svg.append(el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--grid)" }), el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, pct(v)));
+    svg.append(el("path", { d: list.map((m, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(rate(m.games, id)).toFixed(1)).join(""), fill: "none", stroke: "var(--soft)", "stroke-width": 2, "stroke-linejoin": "round", opacity: .55 }));
+    list.forEach((m, i) => { const v = rate(m.games, id), color = m === b ? "var(--new)" : m === a ? "var(--old)" : "var(--soft)", big = m === a || m === b;
+      svg.append(el("circle", { cx: x(i), cy: y(v), r: big ? 6 : 4, fill: color, stroke: "var(--card)", "stroke-width": 2 }));
+      if (m === b) svg.append(el("text", { x: x(i) + 10, y: y(v) + 4, class: "value" }, pct(v)));
+      const hit = el("rect", { x: x(i) - 12, y: T, width: 24, height: H - T - B, fill: "transparent" });
+      hit.addEventListener("pointermove", ev => tip(ev, m.name, [[pct(v), `${Math.round(v * m.games.length)} parties sur ${m.games.length}`, color]]));
+      hit.addEventListener("pointerleave", hide); svg.append(hit); });
+    svg.append(el("text", { x: L, y: H - 6 }, list[0].name), el("text", { x: W - R, y: H - 6, "text-anchor": "end" }, list.at(-1).name));
+    return card; }));
+}
+
+function table() {
+  const head = html("tr"); head.append(html("th", "Version"), html("th", "Parties"), ...IDS.map(i => html("th", NAME[i])));
+  const thead = html("thead"), body = html("tbody"); thead.append(head);
+  for (const m of [...MODELS].reverse().concat(DATA.teacher ? [DATA.teacher] : [])) { const tr = html("tr"); tr.append(html("th", m.name), html("td", m.games.length));
+    for (const id of IDS) { const td = html("td"); if (!played(m, id)) td.textContent = "–"; else { const v = rate(m.games, id); td.textContent = Math.round(v * 100);
+      td.style.background = `rgb(var(--heat) / ${(v * .42).toFixed(2)})`; } tr.append(td); } body.append(tr); }
+  $("table").replaceChildren(thead, body);
+}
+
+function draw() {
+  const a = by[$("a").value], b = by[$("b").value], id = $("m").value;
+  const shared = new Set(a.games.map(g => g.seed).filter(s => b.games.some(g => g.seed === s)));
+  const pick = m => shared.size >= 8 ? m.games.filter(g => shared.has(g.seed)) : m.games;
+  const ga = pick(a), gb = pick(b), same = shared.size >= 8;
+  $("basis").textContent = same ? `Comparaison sur les ${shared.size} mêmes graines pour les deux modèles.`
+    : `Attention : graines différentes (${gb.length} parties contre ${ga.length}), la comparaison est moins sûre.`;
+  const parts = [[b.name, gb, "var(--new)", false], [a.name, ga, "var(--old)", false]];
+  if (DATA.teacher) parts.push([DATA.teacher.name, DATA.teacher.games, "var(--soft)", true]);
+  if (a === b) parts.splice(1, 1);
+  $("legend").replaceChildren(...parts.map(([n, g, c, ref]) => { const s = html("span"), k = html("span", null, "key" + (ref ? " ref" : "")); k.style.borderColor = c; s.append(k, `${n} (${g.length} parties)`); return s; }));
+  const top = IDS.length, dec = v => Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ",");
+  curves($("mean"), parts.map(p => serie(...p, IDS)), top, dec, [0, 4, 8, 12].filter(v => v <= top), "Avancée moyenne");
+  $("oneTitle").textContent = `Étape : ${NAME[id]}`;
+  curves($("one"), parts.map(p => serie(...p, [id])), 1, pct, [0, .25, .5, .75, 1], NAME[id]);
+  versions(a, b);
+}
+
+const last = MODELS.at(-1), goal = last.goal, prev = by[DATA.reference] || MODELS.at(-2) || last;
+for (const [id, value] of [["a", prev.name], ["b", last.name]]) { for (const m of [...MODELS].reverse()) $(id).append(new Option(m.name, m.name)); $(id).value = value; }
+for (const i of IDS) $("m").append(new Option(NAME[i], i)); $("m").value = goal;
+for (const id of ["a", "b", "m"]) $(id).addEventListener("change", draw);
+$("sub").textContent = `${MODELS.length} versions, ${num(MODELS.reduce((n, m) => n + m.games.length, 0))} parties jouées seul. Page créée le ${DATA.date}.`;
+const wins = last.games.filter(g => goal in g.milestones).length;
+$("hero").textContent = `${wins} / ${last.games.length}`;
+$("heroText").textContent = `parties de ${last.name}, le dernier modèle, atteignent l'étape « ${NAME[goal]} ».`;
+for (const m of DATA.media) { const box = html("div", null, "two"); $("media").append(html("h2", `Le modèle ${m.name} en jeu`), box);
+  if (m.video) { const c = html("div", null, "card"), v = html("video"); v.src = m.video; v.controls = true; v.preload = "metadata"; c.append(html("h3", "Même partie : professeur à gauche, élève à droite"), v); box.append(c); }
+  if (m.routes) { const c = html("div", null, "card"), i = html("img"); i.src = m.routes; i.alt = "Cases visitées dehors par le professeur et par l'élève"; c.append(html("h3", "Trajets sur la carte"), i); box.append(c); } }
+table(); draw();
+</script>
+</body>
+</html>
