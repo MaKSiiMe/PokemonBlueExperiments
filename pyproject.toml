@@ -68,6 +68,7 @@ where = ["src"]
 include = ["pokeblue*"]
 
 [tool.setuptools.package-data]
+"pokeblue.tools" = ["*.html"]
 "pokeblue.knowledge" = ["data/*.json", "data/maps/*.json", "*.yaml"]
 
 [tool.ruff]

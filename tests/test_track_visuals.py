@@ -106,3 +106,22 @@ def test_world_layout_is_consistent():
                 assert ox == x + 2 * c.offset, (name, c.map)
             else:
                 assert oy == y + 2 * c.offset, (name, c.map)
+
+
+def test_dashboard_page_embeds_the_evaluations(tmp_path):
+    from pokeblue.tools.dashboard import render
+
+    for name in ("vieux", "neuf"):
+        (tmp_path / "runs/student" / name).mkdir(parents=True)
+        (tmp_path / "runs/student" / name / "metrics.json").write_text("{}")
+    evals = tmp_path / "logs/eval/student"
+    evals.mkdir(parents=True)
+    lost = {"seed": 1, "steps": 900, "success": False, "milestones": {"get_starter": 200}}
+    won = {"seed": 2, "steps": 9000, "success": True, "milestones": {"get_starter": 200, "beat_brock": 9000}}
+    (evals / "vieux.json").write_text(json.dumps([lost]))
+    (evals / "neuf-1-2.json").write_text(json.dumps([lost, won]))
+    page = render(tmp_path, "vieux", tmp_path / "absent", tmp_path / "figures/tableau.html")
+    data = json.loads(page.split("const DATA = ")[1].split(";\nconst NS")[0])
+    found = {m["name"]: m for m in data["models"]}
+    assert len(found["neuf"]["games"]) == 2 and found["neuf"]["goal"] == "beat_brock"
+    assert found["vieux"]["goal"] == "beat_brock" and data["teacher"] is None and data["media"] == []

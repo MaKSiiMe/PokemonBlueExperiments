@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from pokeblue.tools.forge_battles import parse_seeds
+from pokeblue.tools.track import seed_evaluations
 
 FRAME_EVERY = 10            # une image toutes les 10 actions (24 frames chacune)
 FPS = 30
@@ -336,11 +337,16 @@ def run(args: argparse.Namespace) -> int:
     for model in args.compare or [name]:
         if (evals / f"{model}.json").exists():
             rows.append((model, _games(evals / f"{model}.json")))
+        rows += [(f"{model}, graines {seeds}", _games(path))
+                 for seeds, path in seed_evaluations(evals, model).items()]
     fresh = evals / f"{name}-fresh.json"
     if fresh.exists():
         rows.append((f"{name}, parties vierges", _games(fresh)))
     progression_figure(rows, args.stop_at, out / "progression.png")
-    pace_figure(teacher_games, rows[-1][1], name, args.stop_at, out / "rythme.png")
+    own = [games for label, games in rows if label.split(",")[0] == name]
+    if not own:
+        raise SystemExit(f"aucune évaluation de {name} dans {evals}")
+    pace_figure(teacher_games, own[-1], name, args.stop_at, out / "rythme.png")
     if not args.no_replay:
         seeds = parse_seeds(args.seeds)
         jobs = [(model, seed, args.stop_at, args.max_steps, seed == seeds[0])
