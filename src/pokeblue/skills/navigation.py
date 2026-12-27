@@ -22,13 +22,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pokeblue.knowledge.gen1_data import EVENT_IDS, MAPS
+from pokeblue.emulator.core import LONG
+from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAPS
 from pokeblue.knowledge.maps import load_map, world_rules
 from pokeblue.knowledge.navigation import (
     DIRECTIONS,
+    OUTSIDE_TILESETS,
     Navigator,
     Path,
     Square,
+    bike_allowed,
+    can_fly,
+    fly_towns,
     gate_open,
     gate_squares,
     gates,
@@ -41,6 +46,7 @@ from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
 
+BIKING = 1                           # wWalkBikeSurfState
 FACING = {
     "down": sym.SPRITE_FACING_DOWN, "up": sym.SPRITE_FACING_UP,
     "left": sym.SPRITE_FACING_LEFT, "right": sym.SPRITE_FACING_RIGHT,
@@ -109,13 +115,25 @@ def facing_squares(nav: Navigator, map_name: str, ox: int, oy: int) -> dict[Squa
     return targets
 
 
+# Aides au trajet : gain minimal, en cases, pour compenser les menus et l'animation.
+FLY_GAIN = 70
+FLY_COST = 40                        # actions d'un Vol : menus, carte, atterrissage
+BIKE_MIN = 24                        # cases à faire à vélo avant de devoir en descendre
+REPELS = ("MAX_REPEL", "SUPER_REPEL", "REPEL")
+REPEL_ENCOUNTERS = 0.8               # rencontres attendues sur le trajet pour en utiliser un
+REPEL_HORIZON = 200                  # cases du trajet regardées
+
+
 class NavigationSkill(BaseSkill):
-    """Voir le docstring du module. `needs_field_move` : capacité de terrain demandée
-    (l'orchestrateur la lance puis appelle `field_move_done`)."""
+    """Voir le docstring du module. `needs_field_move` : capacité de terrain ou objet
+    demandé (l'orchestrateur le lance puis appelle `field_move_done`) ; `fly_town` : ville
+    visée par Vol. `use_repel` : l'orchestrateur ne cherche pas de combats."""
 
     name = "navigation"
     budget_steps = 1500
     needs_field_move: str | None = None
+    fly_town: str | None = None
+    use_repel = False
     menu_choice: str | None = None
 
     def start(self, goal: Goal, state: GameState) -> None:
@@ -125,6 +143,7 @@ class NavigationSkill(BaseSkill):
         self.last_button: Button | None = None
         self.stuck = 0
         self.temp_blocked: dict[Square, int] = {}
+        self.aids_tried: set[tuple[str, str]] = set()     # (aide, carte) déjà demandées
         self.interacted = False
         self.needs_field_move: str | None = None
         self.targets: dict[Square, str | None] = {}
@@ -284,6 +303,9 @@ class NavigationSkill(BaseSkill):
         if here in self.targets:
             return self._arrive(state, self.targets[here])
 
+        if self._travel_aid(state, here):
+            self.last_button = None
+            return None
         squares = self.path.squares
         nxt = squares[squares.index(here) + 1]
         if nxt.map == here.map and (nxt.x, nxt.y) in self._nav.grid(here.map).doors:
@@ -299,7 +321,68 @@ class NavigationSkill(BaseSkill):
                 return self._use_panel(state, here, elevator, exit_map)
         button = self._step_button(state, here, nxt)
         self.last_button = button
+        if state.walk_bike_surf == BIKING and button in DIRECTIONS and self._straight(here, button):
+            return button + LONG
         return button
+
+    # ── Aides au trajet : Vol, vélo, Repousse ─────────────────────────────────
+
+    def _straight(self, here: Square, direction: str) -> bool:
+        """Les deux prochaines cases sont dans la même direction, sur cette carte."""
+        i = self.path.squares.index(here)
+        ahead = self.path.squares[i:i + 3]
+        grid = self._nav.grid(here.map)
+        dx, dy = DIRECTIONS[direction]
+        return len(ahead) == 3 and all(
+            sq == Square(here.map, here.x + dx * n, here.y + dy * n)
+            and (sq.x, sq.y) not in grid.doors and (sq.x, sq.y) not in grid.items
+            for n, sq in enumerate(ahead))
+
+    def _travel_aid(self, state: GameState, here: Square) -> bool:
+        ahead = self.path.squares[self.path.squares.index(here):]
+        for aid, useful in (("FLY", self._fly_helps), ("BICYCLE", self._bike_helps)):
+            if (aid, here.map) not in self.aids_tried and useful(state, here, ahead):
+                self.aids_tried.add((aid, here.map))
+                self.needs_field_move = aid
+                return True
+        if self.use_repel and not state.repel_steps:
+            item = next((i for i in REPELS if state.item_count(ITEM_IDS[i])), None)
+            if item and self._repel_helps(state, ahead):
+                self.needs_field_move = item
+                return True
+        return False
+
+    def _fly_helps(self, state: GameState, here: Square, ahead) -> bool:
+        if len(ahead) <= FLY_GAIN or load_map(here.map).tileset not in OUTSIDE_TILESETS or not can_fly(state):
+            return False
+        self.aids_tried.add(("FLY", here.map))         # une seule recherche par carte
+        towns = fly_towns(state)
+        goal = ahead[-1]                  # la cible, ou l'interrupteur à actionner d'abord
+        path = self._nav.search(list(towns), lambda sq: sq == goal)
+        if path is None or len(ahead) - len(path) < FLY_GAIN:
+            return False
+        self.fly_town = towns[path.squares[0]]
+        return True
+
+    @staticmethod
+    def _bike_helps(state: GameState, here: Square, ahead) -> bool:
+        if state.walk_bike_surf or not state.item_count(ITEM_IDS["BICYCLE"]) or not bike_allowed(here.map):
+            return False
+        nav = Navigator.from_state(state)
+        return len(ahead) > BIKE_MIN and all(
+            bike_allowed(sq.map) and not nav.is_water(sq) for sq in ahead[:BIKE_MIN])
+
+    def _repel_helps(self, state: GameState, ahead) -> bool:
+        """Repousse écarte les sauvages de niveau inférieur à celui du premier Pokémon."""
+        lead = state.party[0].level if state.party else 0
+        risk = 0.0
+        for sq in ahead[:REPEL_HORIZON]:
+            rate = self._nav.encounter_rate(sq)
+            if rate and max((lv for lv, _ in load_map(sq.map).wild.grass), default=0) < lead:
+                risk += rate / 256
+                if risk >= REPEL_ENCOUNTERS:
+                    return True
+        return False
 
     def _open_door(self, state: GameState, door: dict, direction: str) -> Button | None:
         self.last_button = None
@@ -397,6 +480,9 @@ class NavigationSkill(BaseSkill):
         jump = self._jump_direction(here, nxt)
         if jump:
             return jump
+        if nxt.map == here.map and abs(nxt.x - here.x) + abs(nxt.y - here.y) > 1 \
+                and load_map(here.map).warp_at(here.x, here.y):
+            return self._step_off(here)      # dalle d'où l'on arrive : en sortir pour la reprendre
         if nxt.map == here.map:
             grid = self._nav.grid(here.map)
             ts = grid.data.tileset
@@ -486,6 +572,10 @@ class Navigating:
     relaie ses demandes de capacité de terrain à l'orchestrateur."""
 
     nav: NavigationSkill
+
+    @property
+    def fly_town(self) -> str | None:
+        return getattr(self, "nav", None) and self.nav.fly_town
 
     @property
     def needs_field_move(self) -> str | None:

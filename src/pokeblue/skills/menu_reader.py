@@ -85,6 +85,11 @@ def read_menu(screen: Screen, cursor: tuple[int, int] | None = None) -> Menu | N
     return Menu(cx, cy, tuple(options))
 
 
+def naming_screen(screen: Screen) -> bool:
+    """Clavier du surnom, ouvert par un A de trop : START garde le nom de l'espèce."""
+    return screen.contains_text("NICKNAME?")
+
+
 def screen_text(screen: Screen) -> str:
     """Tout le texte affiché, lignes jointes (pour reconnaître une question)."""
     return " ".join(row.strip(" ·") for row in screen.text_rows(" ") if row.strip(" ·"))

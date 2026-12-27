@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 
 from pokeblue.skills.base import BaseSkill, Button
-from pokeblue.skills.menu_reader import read_menu, screen_text
+from pokeblue.skills.menu_reader import naming_screen, read_menu, screen_text
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
@@ -40,6 +40,8 @@ def dialog_button(state: GameState, prefer: str | None = None,
     if mode is Mode.DIALOG:
         return "a"
     screen = Screen(state.tilemap)
+    if naming_screen(screen):
+        return "start"
     menu = read_menu(screen)
     if menu is None:
         return "a"

@@ -36,20 +36,13 @@ from pokeblue.rl.features import (
 )
 from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import HEALING_ITEMS, N_ACTIONS, BattlePolicy, BattleSkill
+from pokeblue.skills.menus import fast_options
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
 
 
 def healing_items(state: GameState) -> int:
     return sum(state.item_count(ITEM_IDS[i]) for i in HEALING_ITEMS)
-
-
-def fast_options(options: int) -> int:
-    """wOptions d'un joueur pressé : animations de combat coupées (BIT_BATTLE_ANIMATION
-    à 1 = « OFF » dans le menu Options) et texte rapide. Réglages accessibles à tout
-    joueur ; l'observation, lue en RAM, n'en dépend pas."""
-    options |= 1 << sym.BIT_BATTLE_ANIMATION
-    return (options & ~sym.TEXT_DELAY_MASK & 0xFF) | sym.TEXT_DELAY_FAST
 
 
 class ExternalPolicy(BattlePolicy):
