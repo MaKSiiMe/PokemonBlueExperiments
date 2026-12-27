@@ -10,7 +10,8 @@ dépendance de plus. Relançable à volonté : un run dont les fichiers n'ont pa
 laissé tel quel, un run modifié est remplacé.
 
 Deux expériences :
-- `pokeblue-eleve`  : un run par modèle d'élève, et un par professeur (référence) ;
+- `pokeblue-eleve`  : un run par modèle d'élève (scores, événements obligatoires, `model.pt`),
+  et un par professeur (référence) ;
 - `pokeblue-combat` : politiques de combat (PPO) et référence scriptée.
 """
 
@@ -135,6 +136,14 @@ def game_metrics(results: list[dict], prefix: str) -> list[tuple[str, float, int
     return out
 
 
+def event_metrics(results: list[dict], prefix: str) -> list[tuple[str, float, int]]:
+    """Accomplissements obligatoires pour finir le jeu : médiane et meilleure partie."""
+    from pokeblue.tools.dashboard import event_rates  # dashboard importe ce module
+    rates = event_rates(results)
+    return [] if rates is None else [(f"{prefix}/evenements_obligatoires", rates["goals"], 0),
+                                     (f"{prefix}/evenements_obligatoires_max", rates["best"], 0)]
+
+
 def seed_evaluations(folder: Path, name: str) -> dict[str, Path]:
     """« première-dernière graine » → évaluation du modèle `name` sur ces graines."""
     found = {p.stem.removeprefix(f"{name}-"): p for p in sorted(folder.glob(f"{name}-*.json"))}
@@ -154,7 +163,8 @@ def student_records(root: Path) -> list[Record]:
                         tags={"type": "élève", "données": ", ".join(
                                   Path(d).name for d in config["data"]),
                               "mémoire": str(config.get("memory", False))},
-                        artifacts=[metrics_file])
+                        artifacts=[f for f in (metrics_file, metrics_file.with_name("model.pt"))
+                                   if f.exists()])
         record.params["parties_entrainement"] = len(config["train_seeds"])
         for h in raw["history"]:
             for part, label in (("train", "entrainement"), ("val", "validation")):
@@ -168,15 +178,15 @@ def student_records(root: Path) -> list[Record]:
                 record.artifacts.append(path)
         # `<modèle>-<première>-<dernière graine>.json` : mêmes graines, donc comparables.
         for seeds, path in seed_evaluations(root / "logs/eval/student", name).items():
-            record.metrics += game_metrics(json.loads(path.read_text(encoding="utf-8")),
-                                           f"graines_{seeds}")
+            games = json.loads(path.read_text(encoding="utf-8"))
+            record.metrics += game_metrics(games, f"graines_{seeds}") + event_metrics(games, f"graines_{seeds}")
             record.artifacts.append(path)
         records.append(record)
-    for folder in ("brock2", "misty", "surge"):
+    for folder in ("brock2", "misty", "surge", "v6/erika"):
         metas = [json.loads(f.read_text(encoding="utf-8"))
                  for f in sorted((root / "data/student" / folder).glob("seed_*.json"))]
         if metas:
-            records.append(Record("pokeblue-eleve", f"professeur-{folder}",
+            records.append(Record("pokeblue-eleve", f"professeur-{Path(folder).name}",
                                   start=(root / "data/student" / folder).stat().st_mtime,
                                   params={"bruit": metas[0]["config"]["noise"],
                                           "jalon_final": metas[0]["config"]["stop_at"]},

@@ -85,6 +85,25 @@ def test_evaluations_named_by_seeds_are_published(tmp_path):
     assert parties["obs-temoin"]["graines_10-11/parties"] == 1      # pas mélangé avec « obs »
 
 
+def test_model_and_mandatory_events_are_published(tmp_path):
+    folder = tmp_path / "runs/student/m"
+    folder.mkdir(parents=True)
+    (folder / "model.pt").write_bytes(b"poids")
+    (folder / "metrics.json").write_text(json.dumps({"config": {"data": ["d"], "train_seeds": [0]}, "history": []}))
+    evals = tmp_path / "logs/eval/student"
+    evals.mkdir(parents=True)
+    (evals / "m-1-2.json").write_text(json.dumps([
+        {"milestones": {}, "events": {"EVENT_GOT_STARTER": 100, "EVENT_BEAT_BROCK": 900}},
+        {"milestones": {}, "events": {"EVENT_GOT_STARTER": 100, "EVENT_GOT_TM34": 950}}]))
+    record, = track.student_records(tmp_path)
+    metrics = {k: v for k, v, _ in record.metrics}
+    assert metrics["graines_1-2/evenements_obligatoires_max"] == 2      # la CT34 est facultative
+    before = record.digest()
+    assert "model.pt" in [p.name for p in record.artifacts]
+    (folder / "model.pt").write_bytes(b"autres poids")
+    assert record.digest() != before                                    # modèle changé : run renvoyé
+
+
 def test_track_needs_a_server(tmp_path, monkeypatch):
     import argparse
     monkeypatch.chdir(tmp_path)
