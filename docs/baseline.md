@@ -81,52 +81,48 @@ attend 0 à 600 frames tirées de sa graine : le générateur aléatoire du jeu 
 chaque frame, donc rencontres, dégâts et coups critiques diffèrent d'un run à l'autre.
 Une action dure 24 frames (0,4 s de jeu).
 
-### Résultats (2026-10-02, 8 runs, `logs/eval/phase3-final`)
+### Résultats (2026-12-27, 10 runs, graines 300 à 309, starter Bulbizarre)
 
-8 parties sur 8 obtiennent **4 badges** (Roche, Cascade, Foudre, Prisme) depuis la
-nouvelle partie, sans intervention. Les 8 runs s'arrêtent au même jalon (`get_drink`).
-Durée totale : 194 s de calcul pour 8 runs en parallèle, soit environ 1 500 actions
-par seconde et par instance.
+**10 parties sur 10 battent le Champion** depuis la nouvelle partie, sans intervention :
+71 900 actions en médiane (65 610 à 76 330), soit environ 8 h de jeu, et 16 minutes de
+calcul pour les 10 parties en parallèle.
 
 | jalon | runs | actions : médiane (min–max) |
 |---|---|---|
-| get_pokedex | 100 % | 965 (870–1080) |
-| beat_brock — Badge Roche | 100 % | 8 000 (7 120–8 880) |
-| cross_mt_moon | 100 % | 13 325 (11 120–14 310) |
-| beat_misty — Badge Cascade | 100 % | 15 430 (12 530–18 640) |
-| get_ss_ticket | 100 % | 18 850 (15 480–22 620) |
-| get_hm01_cut | 100 % | 25 175 (20 970–27 770) |
-| beat_lt_surge — Badge Foudre | 100 % | 27 410 (22 240–30 100) |
-| pokemon_tower_rival | 100 % | 31 615 (27 560–36 130) |
-| beat_erika — Badge Prisme | 100 % | 33 605 (29 000–39 110) |
+| beat_brock — Badge Roche | 100 % | 8 415 (7 460–10 240) |
+| beat_misty — Badge Cascade | 100 % | 16 330 (14 300–22 830) |
+| beat_lt_surge — Badge Foudre | 100 % | 26 465 (21 270–32 850) |
+| beat_erika — Badge Prisme | 100 % | 33 195 (29 230–38 760) |
+| beat_koga — Badge Âme | 100 % | 44 085 (39 880–48 610) |
+| catch_zapdos | 100 % | 51 595 (46 500–55 720) |
+| beat_sabrina — Badge Marais | 100 % | 52 820 (47 720–56 950) |
+| beat_blaine — Badge Volcan | 100 % | 56 625 (51 050–63 480) |
+| beat_viridian_giovanni — Badge Terre | 100 % | 58 630 (53 110–65 620) |
+| beat_lorelei | 100 % | 66 425 (62 560–72 160) |
+| beat_champion | 100 % | 71 875 (65 610–76 330) |
 
-Écart entre badges (médianes) : 8 000 actions jusqu'au 1er, puis 7 400, 12 000 et 6 200.
-Le premier écart comprend l'entraînement de Bulbizarre du niveau 5 au niveau 14.
-Pokémon de l'équipe tombés K.O. : médiane 7 (3–9) par run. Comme l'équipe ne compte
-qu'un Pokémon, chaque K.O. est un blackout et un retour au dernier Centre.
+Équipe entièrement K.O. (retour au Centre) : 3,5 fois par partie en médiane (1 à 8).
+À la Ligue, l'équipe compte toujours trois Pokémon : Florizarre niveau 58 à 62, Électhor
+55 à 58, et Lokhlass resté au niveau 15.
+
+Ces dix parties sont neuves : la mise au point s'est faite sur d'autres graines (200 à
+209, où 7 parties sur 10 se bloquaient sur trois défauts depuis corrigés).
 
 ### Où la baseline casse
 
-- **Distributeur du toit de Céladopole (`get_drink`)** : acheter une boisson passe par
-  un menu propre au distributeur, non scripté. Les 8 runs s'arrêtent là
-  (`stalled` : 20 000 actions sans nouveau jalon). La navigation atteint le toit, puis
-  boucle sur « objectif atteint sans progrès » (≈ 2 200 échecs journalisés par run).
-- **Équipe d'un seul Pokémon** : aucune capture. Le rival de l'Océane (Reptincel) et
-  les dresseurs à attaques de statut (Paralysie, Entrave) provoquent l'essentiel des
-  K.O. Les potions achetées et la fuite des combats sauvages les limitent, sans
-  les supprimer.
-- **Couloirs étroits avec PNJ mobiles** (Forêt de Jade, case (1,18)) : « aucun chemin »
-  tant que le PNJ bloque. Rattrapé par la patience de replanification, puis par la
-  marche aléatoire.
-- **Transitions de carte** (Route 3 → Mont Sélénite) : un échec « aucun chemin » isolé
-  par run, sans conséquence.
-- **Simplifications connues** :
-  - les CS sont apprises au 1er Pokémon, car les compatibilités CT/CS ne sont pas
-    extraites ;
-  - l'achat se fait à l'unité ;
-  - Surf et Force ne sont pas encore utilisés hors combat (aucun jalon atteint ne les
-    exige) ;
-  - les énigmes de rochers, dalles tournantes et Flash ne sont pas traités.
+Plus aucun arrêt, mais du temps perdu (environ 15 échecs rattrapés par partie) :
+
+- **Couloirs étroits avec PNJ mobiles** (Forêt de Jade, case (1,18) ; Route 24) :
+  « aucun chemin » tant que le PNJ bloque. Rattrapé par la patience de replanification,
+  puis par la marche aléatoire.
+- **Achats à l'unité** : 20 Guérisons au Plateau Indigo dépassent le budget du skill de
+  1 500 actions dans 6 achats ; l'achat reprend ensuite.
+- **Trajets à pied** : ni vélo, ni Vol, ni Repousse. Après Électhor, la navigation prend
+  plus de 40 % des actions.
+- **Options du jeu par défaut** : texte moyen et animations de combat, alors que les
+  combats font la moitié des actions.
+- **Simplifications connues** : la Grotte est traversée sans Flash ; seul Bulbizarre a été
+  évalué jusqu'au Champion.
 
 ### Bugs de données révélés par la baseline (corrigés)
 

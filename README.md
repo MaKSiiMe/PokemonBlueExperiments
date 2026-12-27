@@ -1,8 +1,8 @@
 # Pokémon Blue AI — Autonomous RL Agent
 
 > **Current state (December 2026).** This README describes the first version (pixel PPO, goal: Brock).
-> The project has since moved to a RAM-based, modular agent: a fully scripted baseline that earns
-> 4 badges from a new game ([docs/baseline.md](docs/baseline.md)), and learned skills that replace
+> The project has since moved to a RAM-based, modular agent: a fully scripted baseline that beats
+> the Champion from a new game ([docs/baseline.md](docs/baseline.md)), and learned skills that replace
 > scripted ones behind the same contract, starting with battles: real-emulator `BattleEnv`,
 > MaskablePPO training, and a benchmark against the scripted policy ([docs/training.md](docs/training.md)).
 
@@ -183,7 +183,7 @@ pokeblue make-states                # labelled savestates from configs/states/mo
 pokeblue overlay --state states/37_pewter_city.state   # live GameState + detected mode
 ```
 
-Scripted end-to-end baseline (skills + orchestrator, see [docs/baseline.md](docs/baseline.md)) — 8/8 runs reach 4 badges (Erika) from a new game:
+Scripted end-to-end baseline (skills + orchestrator, see [docs/baseline.md](docs/baseline.md)) — 10/10 runs beat the Champion from a new game:
 
 ```bash
 pokeblue run --seed 0                     # one game from the new-game savestate, live progress
