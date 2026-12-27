@@ -25,7 +25,7 @@ from pathlib import Path
 from pokeblue.emulator.core import TICKS_PER_ACTION, Emulator
 from pokeblue.knowledge.gen1_data import EVENTS, MAPS, SPECIES
 from pokeblue.knowledge.navigation import Progress
-from pokeblue.knowledge.progression import completed, next_milestone
+from pokeblue.knowledge.progression import completed, milestones, next_milestone
 from pokeblue.orchestrator.core import Orchestrator, SkillEvent
 from pokeblue.orchestrator.strategy import Strategy, StrategyConfig
 from pokeblue.state import ram_symbols as sym
@@ -147,6 +147,7 @@ def run_episode(config: RunConfig) -> RunResult:
         if events_dir:
             events_dir.mkdir(parents=True, exist_ok=True)
         prev_flags = None
+        last_milestone = milestones()[-1].id
         orch = Orchestrator(Strategy(config.strategy), on_failure=on_failure, seed=config.seed,
                             battle_policy=policy)
         state = GameState.from_memory(emu.snapshot())
@@ -173,7 +174,8 @@ def run_episode(config: RunConfig) -> RunResult:
                                             "badges": state.n_badges}) + "\n")
             prev_flags = state.event_flags
             button = orch.step(state)
-            if orch.finished:
+            # Après le Champion, le générique ne rend plus la main à l'orchestrateur.
+            if orch.finished or last_milestone in result.milestones:
                 result.stop_reason = "champion"
                 break
             if config.stop_at and config.stop_at in result.milestones:

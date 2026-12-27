@@ -30,7 +30,13 @@ from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
 from pokeblue.skills.battle import BattlePolicy, BattleSkill
 from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
-from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill, UseItemSkill
+from pokeblue.skills.menus import (
+    BuySkill,
+    FieldMoveSkill,
+    MedicineSkill,
+    TeachMoveSkill,
+    UseItemSkill,
+)
 from pokeblue.skills.navigation import NavigationSkill
 from pokeblue.skills.puzzles import TrashCanMemory, TrashCanSkill
 from pokeblue.state.game_state import GameState
@@ -92,7 +98,7 @@ class Orchestrator:
             "navigate": NavigationSkill(), "heal": HealSkill(), "train": TrainSkill(),
             "dialog": DialogSkill(), "wander": WanderSkill(self.rng),
             "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(self.cans), "buy": BuySkill(),
-            "use_item": UseItemSkill(),
+            "use_item": UseItemSkill(), "medicine": MedicineSkill(),
         }
         self.field_move = FieldMoveSkill()
         self.sub: BaseSkill | None = None     # capacité de terrain demandée par la navigation

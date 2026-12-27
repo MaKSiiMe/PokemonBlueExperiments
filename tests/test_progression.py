@@ -1,6 +1,7 @@
 """Graphe de progression (progression.yaml) et équipes des dresseurs."""
 
 import dataclasses
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from pokeblue.knowledge.gen1_data import (
     TRAINER_PARTIES,
 )
 from pokeblue.knowledge.maps import map_names
-from pokeblue.knowledge.navigation import Ability, Navigator, Progress
+from pokeblue.knowledge.navigation import Ability, Navigator, Progress, Square
 from pokeblue.knowledge.progression import (
     milestone,
     milestones,
@@ -82,9 +83,16 @@ def test_plan_locks_are_covered():
 
 def test_story_targets_are_reachable_in_order():
     nav = Navigator(Progress.everything())
+    # Drapeaux explicites : les interrupteurs du Manoir doivent pouvoir s'inverser (`reach`).
+    levers = Navigator(replace(Progress.everything(), events=(1 << 0xA00) - 1))
     previous = "REDS_HOUSE_2F"
     for m in milestones():
-        route = nav.search(nav.entry_squares(previous), lambda sq, goal=m.target_map: sq.map == goal)
+        def goal(sq, name=m.target_map):
+            return sq.map == name
+        if m.target_map == "POKEMON_MANSION_B1F":
+            route, _ = levers.reach(Square("CINNABAR_ISLAND", 11, 12), goal)
+        else:
+            route = nav.search(nav.entry_squares(previous), goal)
         assert route is not None, f"{previous} → {m.target_map} ({m.id})"
         previous = m.target_map
 

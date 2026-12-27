@@ -312,6 +312,7 @@ milestones:
     requires: {milestones: [give_drink_to_guards]}
     target: {map: SILPH_CO_5F}
     completes_when: {items: [CARD_KEY]}
+    approach: {object: SILPHCO5F_CARD_KEY, interact: true}
     recommended_level: 40
 
   - id: silph_co_rival
@@ -319,12 +320,21 @@ milestones:
     requires: {milestones: [get_card_key]}
     target: {map: SILPH_CO_7F, trainer: {class: RIVAL2, rival_base: 7}}
     completes_when: {events: [EVENT_BEAT_SILPH_CO_RIVAL]}
+    approach: {squares: [[3, 2], [3, 3]]}   # SilphCo7FDefaultScript .RivalEncounterCoordinates
 
   - id: beat_silph_giovanni
     description: Battre Giovanni à Sylphe SARL (11F)
     requires: {milestones: [silph_co_rival]}
     target: {map: SILPH_CO_11F, trainer: {class: GIOVANNI, party: 2}}
     completes_when: {events: [EVENT_BEAT_SILPH_CO_GIOVANNI]}
+    approach: {squares: [[6, 13], [7, 12]]}   # SilphCo11FDefaultScript .PlayerCoordsArray
+
+  - id: get_master_ball
+    description: Recevoir la Master Ball du président de Sylphe SARL (11F)
+    requires: {milestones: [beat_silph_giovanni]}
+    target: {map: SILPH_CO_11F}
+    completes_when: {events: [EVENT_GOT_MASTER_BALL]}
+    approach: {object: SILPHCO11F_SILPH_PRESIDENT, interact: true}
 
   - id: get_lapras
     description: Recevoir Lokhlass d'un employé de Sylphe SARL (7F) — Surf et Force
@@ -334,6 +344,16 @@ milestones:
     # Choix de la baseline : la lignée de Bulbizarre n'apprend ni Surf ni Force
     # (tmhm, base_stats) ; Lokhlass apprend les deux.
     approach: {object: SILPHCO7F_SILPH_WORKER_M1, interact: true}
+
+  - id: catch_zapdos
+    description: Capturer Électhor (Centrale) avec la Master Ball
+    # Choix de la baseline : niveau 50 d'emblée, et Tonnerre (CT24, Major Bob) couvre ce que
+    # le starter ne sait pas battre à la Ligue.
+    requires: {milestones: [get_master_ball, get_lapras], abilities: [SURF]}
+    target: {map: POWER_PLANT}
+    completes_when: {events: [EVENT_BEAT_ZAPDOS]}
+    recommended_level: 40
+    approach: {object: POWERPLANT_ZAPDOS, interact: true, catch: [ZAPDOS, MASTER_BALL]}
 
   - id: beat_sabrina
     description: Battre Morgane (Badge Marais)
@@ -347,6 +367,7 @@ milestones:
     requires: {milestones: [beat_koga, get_hm03_surf, get_lapras], abilities: [SURF]}
     target: {map: POKEMON_MANSION_B1F}
     completes_when: {items: [SECRET_KEY]}
+    approach: {object: POKEMONMANSIONB1F_SECRET_KEY, interact: true}
     recommended_level: 42
 
   - id: beat_blaine

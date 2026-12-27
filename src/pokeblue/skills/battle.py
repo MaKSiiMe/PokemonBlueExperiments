@@ -6,8 +6,13 @@
 - Parc Safari : fuite systématique (pas de capture dans la baseline).
 - Fuite : combats sauvages quand l'objectif le demande (`flee_wild`) ou quand le
   Pokémon actif passe sous `flee_below` de ses PV sans objet de soin.
-- Soin : Potion (ou mieux) sur le Pokémon actif sous `heal_below` de ses PV.
-- K.O. : envoi du premier Pokémon valide ; « Use next POKéMON? » → OUI.
+- Soin : Potion (ou mieux) sur le Pokémon actif sous `heal_below` de ses PV, ou dès que le
+  plus gros coup déjà reçu de cet adversaire pourrait le mettre K.O. ; jamais si l'objet
+  rend moins que ce que l'adversaire reprend.
+- Changement : quand un remplaçant en forme est nettement mieux placé face à cet adversaire
+  (dégâts attendus rapportés à la faiblesse à ses types).
+- Capture : si l'objectif donne `catch` (espèce, Ball), la Ball est lancée sur cette espèce.
+- K.O. : envoi du remplaçant le mieux placé ; « Use next POKéMON? » → OUI.
 - Nouvelle attaque : apprise seulement si elle fait mieux que la plus faible connue,
   qui est alors oubliée ; sinon abandonnée.
 
@@ -20,14 +25,24 @@ reproduit les règles ci-dessus ; une politique apprise (pokeblue.rl) garde ce c
 
 from __future__ import annotations
 
-from pokeblue.knowledge.gen1_data import ITEM_IDS, MOVE_IDS, MOVES, is_special_type, type_multiplier
+from pokeblue.knowledge.gen1_data import (
+    ITEM_IDS,
+    ITEMS,
+    MOVE_IDS,
+    MOVES,
+    SPECIES_IDS,
+    is_special_type,
+    type_multiplier,
+)
 from pokeblue.skills.base import BaseSkill, Button, Goal
 from pokeblue.skills.menu_reader import Menu, read_menu, screen_text
-from pokeblue.skills.menus import bag_button
+from pokeblue.skills.menus import HM_MOVES, bag_button
 from pokeblue.state.game_state import BattleMon, GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 from pokeblue.state.screen import Screen
 
+HEALED_HP = {"FULL_RESTORE": 999, "MAX_POTION": 999, "HYPER_POTION": 200, "SUPER_POTION": 50,
+             "POTION": 20}               # PV rendus (ItemUseMedicine)
 HEALING_ITEMS = ("FULL_RESTORE", "MAX_POTION", "HYPER_POTION", "SUPER_POTION", "POTION")
 FIXED_DAMAGE = {"SONICBOOM": 20, "DRAGON_RAGE": 40}
 LEVEL_DAMAGE = {"SEISMIC_TOSS", "NIGHT_SHADE"}
@@ -72,11 +87,34 @@ RUN_ACTION = 11                       # fuir (combat sauvage)
 N_ACTIONS = 12
 ACTION_NAMES = (*(f"move{i}" for i in MOVE_ACTIONS), *(f"switch{i}" for i in range(6)),
                 "heal", "run")
+ENOUGH_HEAL = 0.7                     # part des PV perdus qu'un objet doit rendre pour suffire
+SWITCH_GAIN = 2.0                     # avantage exigé d'un remplaçant (changer coûte un tour)
+SWITCH_MIN_HP = 0.5                   # et part de PV qu'il doit lui rester
+HIT_MARGIN = 1.2                      # marge sur le plus gros coup reçu (les dégâts varient)
 STALE_DECISION_STEPS = 120            # décision jamais exécutée : on redemande
 
 
-def healing_item(state: GameState) -> int | None:
-    return next((ITEM_IDS[i] for i in HEALING_ITEMS if state.item_count(ITEM_IDS[i])), None)
+def matchup(mon, enemy: BattleMon) -> float:
+    """À quel point `mon` (de l'équipe ou actif) est bien placé face à l'adversaire : dégâts
+    attendus de sa meilleure attaque, divisés par sa faiblesse aux types adverses (supposés
+    être ceux de ses attaques : les siennes sont inconnues d'un joueur)."""
+    dealt = max((move_score(m, mon, enemy) for m, pp in zip(mon.moves, mon.pp, strict=True) if m and pp),
+                default=0.0)
+    taken = max(type_multiplier(t, mon.types) for t in enemy.types)
+    return dealt * mon.level / max(taken, 0.5)
+
+
+def healing_item(state: GameState, mon=None) -> int | None:
+    """Le moins fort des objets de soin du sac qui rend l'essentiel des PV perdus, sinon le
+    plus fort."""
+    owned = [i for i in HEALING_ITEMS if state.item_count(ITEM_IDS[i])]
+    if not owned:
+        return None
+    if mon is None:
+        mon = state.battle.player if state.battle else next((m for m in state.party if m.hp > 0), None)
+    missing = mon.max_hp - mon.hp if mon else 0
+    enough = [i for i in owned if HEALED_HP[i] >= ENOUGH_HEAL * missing]
+    return ITEM_IDS[enough[-1] if enough else owned[0]]
 
 
 def has_pp(state: GameState) -> bool:
@@ -137,17 +175,46 @@ class BattlePolicy:
 class ScriptedBattlePolicy(BattlePolicy):
     """Règles de la baseline (voir le docstring du module)."""
 
+    def __init__(self) -> None:
+        self.start_battle()
+
+    def start_battle(self) -> None:
+        self.hits: dict[tuple[int, int], int] = {}   # adversaire → plus gros coup reçu
+        self._last: tuple | None = None              # (adversaire, Pokémon actif, PV)
+
+    def observe(self, state: GameState) -> None:
+        battle = state.battle
+        if battle is None:
+            return
+        foe = (battle.enemy.species, battle.enemy.level)
+        now = (foe, battle.player_party_index, battle.player.hp)
+        if self._last is not None and self._last[:2] == now[:2] and now[2] < self._last[2]:
+            self.hits[foe] = max(self.hits.get(foe, 0), self._last[2] - now[2])
+        self._last = now
+
     def decide(self, state: GameState, mask: list[bool], goal: Goal | None,
                forced_switch: bool) -> int | None:
         battle = state.battle
         if forced_switch:
-            return next(a for a in SWITCH_ACTIONS if mask[a])
+            return max((a for a in SWITCH_ACTIONS if mask[a]),
+                       key=lambda a: self._place(state, a - SWITCH_ACTIONS[0]))
         if mask[HEAL_ACTION] and self._wants_heal(state, goal):
             return HEAL_ACTION
         if mask[RUN_ACTION] and self._wants_flee(state, goal):
             return RUN_ACTION
+        if battle.enemy.species:
+            rest = [a for a in SWITCH_ACTIONS if mask[a]
+                    and state.party[a - SWITCH_ACTIONS[0]].hp_fraction >= SWITCH_MIN_HP]
+            other = max(rest, key=lambda a: self._place(state, a - SWITCH_ACTIONS[0]), default=None)
+            if other is not None and self._place(state, other - SWITCH_ACTIONS[0]) \
+                    > SWITCH_GAIN * matchup(battle.player, battle.enemy):
+                return other
         best = best_move_index(battle.player, battle.enemy, battle.player_disabled_slot)
         return best if mask[best] else next(a for a in MOVE_ACTIONS if mask[a])
+
+    @staticmethod
+    def _place(state: GameState, index: int) -> float:
+        return matchup(state.party[index], state.battle.enemy) if index < len(state.party) else 0.0
 
     @staticmethod
     def _wants_flee(state: GameState, goal: Goal | None) -> bool:
@@ -157,11 +224,15 @@ class ScriptedBattlePolicy(BattlePolicy):
         low = mon.max_hp and mon.hp / mon.max_hp < goal.get("flee_below", 0.0)
         return bool(goal.get("flee_wild") or low)
 
-    @staticmethod
-    def _wants_heal(state: GameState, goal: Goal | None) -> bool:
+    def _wants_heal(self, state: GameState, goal: Goal | None) -> bool:
         threshold = goal.get("heal_below", 0.3) if goal else 0.3
-        mon = state.battle.player
-        return bool(mon.max_hp) and mon.hp / mon.max_hp < threshold
+        mon, enemy = state.battle.player, state.battle.enemy
+        hit = self.hits.get((enemy.species, enemy.level), 0)
+        item = healing_item(state)
+        if not mon.max_hp or item is None:
+            return False
+        restored = min(mon.max_hp - mon.hp, HEALED_HP[ITEMS[item]])
+        return restored > hit and mon.hp < max(threshold * mon.max_hp, HIT_MARGIN * hit)
 
 
 class BattleSkill(BaseSkill):
@@ -176,6 +247,7 @@ class BattleSkill(BaseSkill):
         super().start(goal, state)
         self.pending_heal = False        # menu principal → sac pour se soigner
         self.heal_on_active = False      # objet choisi : la cible est le Pokémon actif
+        self.throwing: int | None = None # Ball à lancer, sac ouvert pour cela
         self.decision: int | None = None # action de haut niveau en cours d'exécution
         self.played = False              # animation de combat vue depuis la décision
         self.decided_at = 0
@@ -243,8 +315,12 @@ class BattleSkill(BaseSkill):
             return menu.press_towards(menu.index_of("SWITCH"))
         if "FORGOTTEN" in text and state.battle:    # quelle attaque oublier ?
             return menu.press_towards(self._move_to_forget(state.battle.player))
-        if menu.cursor_x == 0 and state.party:       # liste de l'équipe
+        if menu.cursor_x == 0 and state.party and self.throwing is None:       # liste de l'équipe
             return self._choose_party_member(state, menu)
+        if self.throwing is not None:
+            if not state.item_count(self.throwing):
+                return "b"
+            return bag_button(menu, state, self.throwing)
         if self.pending_heal:                         # sac ouvert pour se soigner
             item = healing_item(state)
             if item is not None:
@@ -298,6 +374,11 @@ class BattleSkill(BaseSkill):
         positions["PKMN"] = (positions["RUN"][0], positions["FIGHT"][1])
         if state.battle is None:
             return "a"
+        species, ball = (self.goal.get("catch") if self.goal else None) or (None, None)
+        self.throwing = None
+        if ball and state.battle.enemy.species == SPECIES_IDS[species] and state.item_count(ITEM_IDS[ball]):
+            self.throwing = ITEM_IDS[ball]
+            return self._grid_move(screen, positions["ITEM"])
         if self._fresh_decision() is not None and not action_mask(state)[self.decision]:
             self.decision = None         # devenue illégale (dresseur, plus de PP…)
         if self.decision is None and self._decide(state) is None:
@@ -351,13 +432,13 @@ class BattleSkill(BaseSkill):
         return move.power * stab * move.accuracy / 100
 
     def _learn_is_better(self, user: BattleMon, new: int) -> bool:
-        known = [m for m in user.moves if m]
+        known = [m for m in user.moves if m and MOVES[m].name not in HM_MOVES]
         worst = min(known, key=lambda m: self._weakness(m, user))
         return self._weakness(new, user) > self._weakness(worst, user)
 
     def _move_to_forget(self, user: BattleMon) -> int:
-        return min(range(len(user.moves)), key=lambda i: self._weakness(user.moves[i], user)
-                   if user.moves[i] else -1)
+        slots = [i for i, m in enumerate(user.moves) if not m or MOVES[m].name not in HM_MOVES]
+        return min(slots, key=lambda i: self._weakness(user.moves[i], user) if user.moves[i] else -1)
 
     def _succeeded(self, state: GameState) -> bool:
         return state.battle is None and detect_mode(state) is Mode.OVERWORLD

@@ -34,6 +34,16 @@ SQUARE_TILES = 2
 
 # Règles codées dans le moteur (pas de table de données), avec leur source.
 ENGINE_RULES = {
+    # Warp hors porte : selon la carte, le jeu regarde la tuile devant le joueur
+    # (warp_carpets) ou s'il fait face au bord de la carte.
+    "warp_carpet_rule": {
+        "tilesets": ["OVERWORLD", "SHIP", "SHIP_PORT", "PLATEAU"],
+        "maps": ["ROCKET_HIDEOUT_B1F", "ROCKET_HIDEOUT_B2F", "ROCKET_HIDEOUT_B4F", "ROCK_TUNNEL_1F"],
+        "not_in_maps": ["SS_ANNE_3F"],
+        "any_direction": {"SS_ANNE_BOW": 0x15},
+        "source": "home/overworld.asm ExtraWarpCheck ; "
+                  "engine/overworld/player_state.asm IsWarpTileInFrontOfPlayer",
+    },
     "water_tiles": {
         "tiles": [0x14, 0x32, 0x48],
         "not_in_tilesets": {"0x32": ["SHIP_PORT"], "0x48": ["SHIP_PORT"]},
@@ -113,6 +123,7 @@ def _tilesets(root: Path, consts: AsmConstants, tileset_names: list[str]) -> dic
             "counter_tiles": counters,
             # Tuiles qui déclenchent un warp dès qu'on y pose le pied
             # (IsPlayerStandingOnDoorTileOrWarpTile, engine/overworld/player_state.asm).
+            "door_tiles": sorted(door_tiles.get(const_name, [])),
             "warp_tiles": sorted(set(warp_tiles.get(const_name, [])) | set(door_tiles.get(const_name, []))),
         }
     return tilesets

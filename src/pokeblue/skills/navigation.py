@@ -13,11 +13,16 @@ Le chemin est recalculé quand le joueur n'est plus dessus (warp, combat, script
 case qui ne se libère pas (PNJ en travers) est contournée temporairement ; un arbre à
 couper ou de l'eau sur le chemin est signalé dans `needs_field_move` (l'orchestrateur
 lance alors le skill de capacité de terrain).
+
+Portes à ouvrir en chemin (`MapGrid.doors`) : A devant avec la Carte Magnétique ; sinon un
+détour (`Detour`) vers la machine à quiz, l'interrupteur du Manoir ou le rocher à pousser.
 """
 
 from __future__ import annotations
 
-from pokeblue.knowledge.gen1_data import MAPS
+from dataclasses import dataclass
+
+from pokeblue.knowledge.gen1_data import EVENT_IDS, MAPS
 from pokeblue.knowledge.maps import load_map, world_rules
 from pokeblue.knowledge.navigation import (
     DIRECTIONS,
@@ -27,7 +32,9 @@ from pokeblue.knowledge.navigation import (
     gate_open,
     gate_squares,
     gates,
+    holes,
 )
+from pokeblue.knowledge.puzzles import puzzle
 from pokeblue.skills.base import BaseSkill, Button, Goal
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import GameState
@@ -47,6 +54,19 @@ TEMP_BLOCK_STEPS = 40    # durée d'un contournement
 WARP_STUCK_LIMIT = 2     # pressions sans effet sur un warp avant d'en sortir
 ELEVATOR_WAIT = 12       # actions laissées à la cabine qui tremble (ShakeElevator)
 NO_PATH_PATIENCE = 30    # replanifications sans chemin avant l'échec (PNJ de passage…)
+
+
+STRENGTH_ACTIVE = 1 << sym.BIT_STRENGTH_ACTIVE
+
+
+@dataclass(frozen=True)
+class Detour:
+    """Mécanisme à actionner avant de poursuivre : `square` d'où appuyer sur A vers le haut
+    et réponse à donner, ou rocher à pousser (entrée `boulders` de puzzles.yaml)."""
+
+    square: Square | None = None
+    answer: str | None = None
+    boulder: dict | None = None
 
 
 def here_square(state: GameState) -> Square:
@@ -109,6 +129,8 @@ class NavigationSkill(BaseSkill):
         self.needs_field_move: str | None = None
         self.targets: dict[Square, str | None] = {}
         self.no_path = 0
+        self.detour: Detour | None = None
+        self.push: dict[tuple, str] = {}           # plan de poussée (Navigator.push_plan)
         self.menu_choice: str | None = None       # option à prendre dans le menu ouvert
         self.elevator_choice: str | None = None   # étage demandé au panneau de la cabine
         self.wait = 0                              # actions à laisser passer (cabine qui tremble)
@@ -156,7 +178,8 @@ class NavigationSkill(BaseSkill):
 
     def _replan(self, state: GameState) -> None:
         nav = self._navigator(state)
-        self.targets = self._compute_targets(state, nav)
+        self._nav = nav
+        self.targets = self._detour_targets(state, nav) or self._compute_targets(state, nav)
         if not self.targets:
             self.path = None
             return
@@ -168,8 +191,50 @@ class NavigationSkill(BaseSkill):
             for sq in self.targets:
                 if (sq.map, sq.x, sq.y) in gated:
                     nav.grid(sq.map).blocked.discard((sq.x, sq.y))
-        self.path = nav.search([here_square(state)], lambda sq: sq in self.targets)
-        self._nav = nav
+        self.path, lever = nav.reach(here_square(state), lambda sq: sq in self.targets)
+        if self.path is not None and lever is None and self.detour is None:
+            self.path = self._without_boulders(here_square(state), nav) or self.path
+        if lever is not None:
+            self.detour = Detour(square=lever, answer="YES")
+            self.targets = {lever: "up"}
+
+    def _without_boulders(self, here: Square, nav: Navigator) -> Path | None:
+        """Autre chemin si le plus court traverse une barrière à rocher : la rouvrir est long,
+        et impossible depuis l'autre côté."""
+        shut = [sq for sq in self.path.squares if (sq.x, sq.y) in nav.grid(sq.map).doors
+                and nav.grid(sq.map).doors[(sq.x, sq.y)].get("solvable_with") == "STRENGTH"]
+        if not shut:
+            return None
+        closed = {name: [sq for sq, door in nav.grid(name).doors.items()
+                         if door.get("solvable_with") == "STRENGTH"]
+                  for name in {rock["map"] for rock in puzzle("boulders")}}
+        for name, squares in closed.items():
+            nav.grid(name).blocked.update(squares)
+        path = nav.search([here], lambda sq: sq in self.targets)
+        for name, squares in closed.items():
+            nav.grid(name).blocked.difference_update(squares)
+        return path
+
+    def _detour_targets(self, state: GameState, nav: Navigator) -> dict[Square, str | None]:
+        """Cases du détour en cours ({} : aucun, ou il n'a plus lieu d'être)."""
+        if self.detour is None:
+            return {}
+        if self.detour.square is not None:
+            return {self.detour.square: "up"}
+        rock = self.detour.boulder
+        if state.flag(EVENT_IDS[rock["event"]]):
+            self.detour = None
+            return {}
+        # Les barrières que ce rocher doit ouvrir (ou qui attendent sa chute) restent fermées.
+        waiting = {r["event"] for r in puzzle("boulders") if rock["event"] in (r["event"], r.get("after"))}
+        for name in {r["map"] for r in puzzle("boulders")}:
+            grid = nav.grid(name)
+            grid.blocked.update(sq for sq, door in grid.doors.items() if door["event"] in waiting)
+        grid = nav.grid(rock["map"])
+        around = {(b, Square(rock["map"], b[0] + dx, b[1] + dy)) for b in grid.boulders
+                  for dx, dy in DIRECTIONS.values() if grid.data.in_bounds(b[0] + dx, b[1] + dy)
+                  and nav.enterable(grid, b[0] + dx, b[1] + dy)}
+        return {sq: None for b, sq in around if nav.push_plan(sq, b, tuple(rock["target"]))}
 
     # ── Action ────────────────────────────────────────────────────────────────
 
@@ -185,6 +250,10 @@ class NavigationSkill(BaseSkill):
         if not load_map(here.map).in_bounds(here.x, here.y):
             return None                       # changement de carte en cours
         self._age_temp_blocks()
+        if self.detour is not None and self.detour.boulder and here.map == self.detour.boulder["map"]:
+            button = self._push(state, here)
+            if button is not None or self.needs_field_move:
+                return button
         if self.last_button in DIRECTIONS and here == self.last_square:
             self.stuck += 1
         else:
@@ -217,6 +286,10 @@ class NavigationSkill(BaseSkill):
 
         squares = self.path.squares
         nxt = squares[squares.index(here) + 1]
+        if nxt.map == here.map and (nxt.x, nxt.y) in self._nav.grid(here.map).doors:
+            direction = direction_between(here, nxt)
+            if live_tile_ahead(state, direction) not in self._nav.passable(here.map):
+                return self._open_door(state, self._nav.grid(here.map).doors[nxt.x, nxt.y], direction)
         elevator = load_map(here.map).elevator
         if elevator is None:
             self.elevator_choice = None
@@ -227,6 +300,46 @@ class NavigationSkill(BaseSkill):
         button = self._step_button(state, here, nxt)
         self.last_button = button
         return button
+
+    def _open_door(self, state: GameState, door: dict, direction: str) -> Button | None:
+        self.last_button = None
+        if door.get("key"):
+            return direction if state.facing != FACING[direction] else "a"
+        if door.get("quiz"):
+            self.detour = Detour(square=Square(door["map"], *door["quiz"]["square"]),
+                                 answer=door["quiz"]["answer"])
+        else:
+            rocks = {rock["event"]: rock for rock in puzzle("boulders")}
+            rock = rocks[door["event"]]
+            if rock.get("after") and not state.flag(EVENT_IDS[rock["after"]]):
+                rock = rocks[rock["after"]]
+            self.detour = Detour(boulder=rock)
+        self.path = None
+        return None
+
+    def _push(self, state: GameState, here: Square) -> Button | None:
+        """Prochaine direction du plan de poussée ; None : rocher hors d'atteinte d'ici."""
+        rock = self.detour.boulder
+        if state.flag(EVENT_IDS[rock["event"]]):
+            self.detour = self.path = None        # la barrière s'ouvre : reprendre la route
+            return None
+        nav = Navigator.from_state(state)
+        boulders = nav.grid(here.map).boulders
+        step = next((self.push[(here.x, here.y), b] for b in sorted(boulders)
+                     if ((here.x, here.y), b) in self.push), None)
+        if step is None:
+            plans = [p for b in sorted(boulders)
+                     if (p := nav.push_plan(here, b, tuple(rock["target"])))]
+            if not plans:
+                return None
+            self.push = min(plans, key=len)
+            step = next(self.push[(here.x, here.y), b] for b in sorted(boulders)
+                        if ((here.x, here.y), b) in self.push)
+        self.last_button = None                   # pousser ne déplace pas : pas un blocage
+        if not state.status_flags1 & STRENGTH_ACTIVE:
+            self.needs_field_move = "STRENGTH"
+            return None
+        return step
 
     def _use_panel(self, state: GameState, here: Square, elevator, floor_map: str) -> Button | None:
         """Choisir l'étage `floor_map` au panneau de la cabine avant d'en sortir."""
@@ -267,6 +380,13 @@ class NavigationSkill(BaseSkill):
         if face and state.facing != FACING[face]:
             self.last_button = None          # se tourner ne déplace pas : pas un blocage
             return face
+        if self.detour is not None:
+            if self.detour.square is None:        # au pied du rocher, mais sans solution
+                self.fail(f"rocher de {here_square(state).map} : pas de poussée possible")
+                return None
+            self.menu_choice, self.detour, self.path = self.detour.answer, None, None
+            self.last_button = None
+            return "a"
         if self.goal.get("interact") and not self.interacted:
             self.interacted = True
             return "a"
@@ -274,6 +394,9 @@ class NavigationSkill(BaseSkill):
         return None
 
     def _step_button(self, state: GameState, here: Square, nxt: Square) -> Button | None:
+        jump = self._jump_direction(here, nxt)
+        if jump:
+            return jump
         if nxt.map == here.map:
             grid = self._nav.grid(here.map)
             ts = grid.data.tileset
@@ -297,38 +420,34 @@ class NavigationSkill(BaseSkill):
             return direction
         data = load_map(here.map)
         grid = self._nav.grid(here.map)
-        for name, (dx, dy) in DIRECTIONS.items():          # porte ou escalier voisin
-            x, y = here.x + dx, here.y + dy
-            if data.in_bounds(x, y) and self._nav.immediate_warp(grid, x, y) \
-                    and nxt in set(self._nav.warp_destinations(data, x, y)):
-                return name
         if data.warp_at(here.x, here.y):
-            if here.y == data.square_height - 1:
-                return "down"
-            if here.y == 0:
-                return "up"
-            if here.x == 0:
-                return "left"
-            if here.x == data.square_width - 1:
-                return "right"
-            return self._carpet_direction(here) or (
+            return self._nav.warp_push(grid, here.x, here.y) or (
                 self.last_button if self.last_button in DIRECTIONS else "down")
         if here.y == 0:
-            return "up"
-        if here.y == data.square_height - 1:
-            return "down"
-        return "left" if here.x == 0 else "right"
+            direction = "up"
+        elif here.y == data.square_height - 1:
+            direction = "down"
+        else:
+            direction = "left" if here.x == 0 else "right"
+        there = self._nav.grid(nxt.map)
+        if self._nav._is_water(there.data.tileset, there.tile(nxt.x, nxt.y)) and state.walk_bike_surf != 2 \
+                and not self._nav._is_water(data.tileset, grid.tile(here.x, here.y)):
+            return self._field_move(state, "SURF", direction)     # la rive est au bord de la carte
+        return direction
 
-    def _carpet_direction(self, here: Square) -> str | None:
-        """Vers où pousser depuis un warp en pleine carte (trou dans un mur, guérite) : le
-        jeu n'y regarde que la tuile devant le joueur. Répéter le dernier pas ressortait de
-        la case : derrière la maison cambriolée d'Azuria, un va-et-vient sans fin."""
+    def _jump_direction(self, here: Square, nxt: Square) -> str | None:
+        """Direction de la porte, de l'escalier, de la dalle de téléportation (même carte,
+        arène de Safrania) ou du trou voisin qui mène à `nxt`."""
+        if nxt.map == here.map and abs(nxt.x - here.x) + abs(nxt.y - here.y) == 1:
+            return None
+        data = load_map(here.map)
         grid = self._nav.grid(here.map)
-        for name, tiles in world_rules()["rules"]["warp_carpets"].items():
-            dx, dy = DIRECTIONS[name]
+        for name, (dx, dy) in DIRECTIONS.items():
             x, y = here.x + dx, here.y + dy
-            if not self._nav.enterable(grid, x, y) and grid.tile(x, y) in tiles \
-                    and here.map != "SS_ANNE_BOW":            # ce pont a sa propre règle
+            if holes().get(here.map, {}).get((x, y)) == nxt:
+                return name
+            if data.in_bounds(x, y) and self._nav.immediate_warp(grid, x, y) \
+                    and nxt in set(self._nav.warp_destinations(data, x, y)):
                 return name
         return None
 

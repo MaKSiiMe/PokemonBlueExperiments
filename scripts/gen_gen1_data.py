@@ -8,6 +8,7 @@ Tables produites (commit épinglé dans `pokeblue.knowledge.pokered.source`) :
   - SPECIES                          data/pokemon/base_stats/*.asm, data/pokemon/dex_order.asm
   - MAPS                             constants/map_constants.asm
   - ITEMS                            constants/item_constants.asm (objets, étages, CT/CS)
+  - ITEM_PRICES                      data/items/prices.asm, data/items/tm_prices.asm (CT)
   - EVENTS                           constants/event_constants.asm (indices de wEventFlags)
   - CHARMAP                          constants/charmap.asm (caractère → tuile)
   - FADE_PALETTES                    home/fade.asm (palettes rBGP/rOBP0/rOBP1 des fondus)
@@ -248,6 +249,18 @@ def _unique_values(consts: AsmConstants, names: list[str], label: str) -> dict[i
     return table
 
 
+def item_prices(root: Path, items: dict[int, str]) -> dict[str, int]:
+    """Prix d'achat (le jeu rachète à moitié prix) ; les objets sans prix sont absents."""
+    prices = [int(macro_args(line, "bcd3")[0]) for line in logical_lines(root / "data/items/prices.asm")
+              if line.startswith("bcd3")]
+    out = {items[i]: price for i, price in enumerate(prices, 1) if i in items and price}
+    first_tm = next(i for i, name in items.items() if name.startswith("TM_"))
+    thousands = [int(line.split()[1]) for line in logical_lines(root / "data/items/tm_prices.asm")
+                 if line.startswith("nybble ")]
+    out.update({items[first_tm + i]: 1000 * n for i, n in enumerate(thousands) if first_tm + i in items})
+    return out
+
+
 def render(root: Path) -> str:
     consts, enumerated = load_constants(root)
     type_names, special_start, effects = type_tables(
@@ -321,6 +334,11 @@ def render(root: Path) -> str:
         "# constants/item_constants.asm — objets, étages d'ascenseur, CS (HM_*) et CT (TM_*)",
         "ITEMS: dict[int, str] = {",
         *(f'    0x{iid:02X}: "{n}",' for iid, n in sorted(items.items())),
+        "}",
+        "",
+        "# data/items/prices.asm, data/items/tm_prices.asm — prix d'achat (vente : la moitié)",
+        "ITEM_PRICES: dict[str, int] = {",
+        *(f'    "{n}": {price},' for n, price in item_prices(root, items).items()),
         "}",
         "",
         "# constants/event_constants.asm — indice du drapeau dans wEventFlags",

@@ -1,0 +1,19 @@
+# Trous : poser le pied sur `square` fait tomber sur `to` (carte, x, y).
+#
+# Cases relevées dans les scripts cités (coordonnées passées à IsPlayerOnDungeonWarp),
+# points de chute dans data/maps/special_warps.asm (DungeonWarpData). Un rocher de la
+# Route Victoire ou des Îles Écume poussé dans un trou tombe aussi à l'étage inférieur.
+
+holes:
+  - {map: SEAFOAM_ISLANDS_1F, square: [17, 6], to: [SEAFOAM_ISLANDS_B1F, 18, 7], source: scripts/SeafoamIslands1F.asm}
+  - {map: SEAFOAM_ISLANDS_1F, square: [24, 6], to: [SEAFOAM_ISLANDS_B1F, 23, 7], source: scripts/SeafoamIslands1F.asm}
+  - {map: SEAFOAM_ISLANDS_B1F, square: [18, 6], to: [SEAFOAM_ISLANDS_B2F, 19, 7], source: scripts/SeafoamIslandsB1F.asm}
+  - {map: SEAFOAM_ISLANDS_B1F, square: [23, 6], to: [SEAFOAM_ISLANDS_B2F, 22, 7], source: scripts/SeafoamIslandsB1F.asm}
+  - {map: SEAFOAM_ISLANDS_B2F, square: [19, 6], to: [SEAFOAM_ISLANDS_B3F, 18, 7], source: scripts/SeafoamIslandsB2F.asm}
+  - {map: SEAFOAM_ISLANDS_B2F, square: [22, 6], to: [SEAFOAM_ISLANDS_B3F, 19, 7], source: scripts/SeafoamIslandsB2F.asm}
+  - {map: SEAFOAM_ISLANDS_B3F, square: [3, 16], to: [SEAFOAM_ISLANDS_B4F, 4, 14], source: scripts/SeafoamIslandsB3F.asm}
+  - {map: SEAFOAM_ISLANDS_B3F, square: [6, 16], to: [SEAFOAM_ISLANDS_B4F, 5, 14], source: scripts/SeafoamIslandsB3F.asm}
+  - {map: VICTORY_ROAD_3F, square: [23, 15], to: [VICTORY_ROAD_2F, 22, 16], source: scripts/VictoryRoad3F.asm}
+  - {map: POKEMON_MANSION_3F, square: [16, 14], to: [POKEMON_MANSION_1F, 16, 14], source: scripts/PokemonMansion3F.asm}
+  - {map: POKEMON_MANSION_3F, square: [17, 14], to: [POKEMON_MANSION_1F, 16, 14], source: scripts/PokemonMansion3F.asm}
+  - {map: POKEMON_MANSION_3F, square: [19, 14], to: [POKEMON_MANSION_2F, 18, 14], source: scripts/PokemonMansion3F.asm}

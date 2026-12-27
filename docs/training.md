@@ -319,7 +319,7 @@ banque élargie (3 starters, 7 864 combats). Juges : un banc de 300 combats de t
 
 ## Fin de jeu : forge, Ligue enchaînée, run final (20/12)
 
-La baseline s'arrête au 4ᵉ badge, donc ni la banque ni l'agent ne voyaient la fin du
+La baseline s'arrêtait alors au 4ᵉ badge, donc ni la banque ni l'agent ne voyaient la fin du
 jeu. La **forge** (`rl/forge.py`) écrit une équipe en RAM, puis déclenche un combat
 de dresseur par le chemin normal du moteur : la boucle de l'overworld lance
 `NewBattle` dès que `wCurOpponent` est non nul (home/overworld.asm). L'adversaire est
@@ -403,12 +403,11 @@ leviers suivants sont ailleurs :
 
 ## Limites connues
 
-- **La banque s'arrête au 4ᵉ badge**, parce que la baseline bloque à `get_drink`
-  (ascenseur de Céladopole, voir `docs/baseline.md`). Les combats des badges 5 à 8 et
-  du Conseil 4 n'ont jamais été vus. Il faudra recollecter la banque quand la baseline
-  ira plus loin, éventuellement avec le modèle appris (`--battle-policy`).
-- **Équipe d'un seul Pokémon** dans la baseline : les changements (actions 4-9) sont
-  rarement légaux, donc peu appris. Une politique de capture changerait cela.
+- **La banque s'arrête au 4ᵉ badge** : elle a été collectée quand la baseline s'arrêtait
+  là. La baseline bat maintenant le Champion (`docs/baseline.md`) : une nouvelle collecte
+  couvrirait les badges 5 à 8 et le Conseil 4, jamais vus jusqu'ici.
+- **Équipe de deux combattants au plus** dans la baseline (le starter, puis Électhor) :
+  les changements (actions 4-9) sont rarement légaux, donc peu appris.
 - Restent scriptés : l'apprentissage d'attaques, le choix de l'objet de soin, le
   Parc Safari.
 - Les environnements avancent au pas (CPU à 50-80 %). Un vectoriseur asynchrone
@@ -418,7 +417,8 @@ leviers suivants sont ailleurs :
 
 ## Vers la partie complète
 
-1. Débloquer la baseline au-delà de Céladopole (ascenseur), puis les jalons suivants.
+1. Fait : la baseline finit le jeu (10 parties sur 10). Reste à recollecter la banque et à
+   réétiqueter les parties de l'élève, le professeur jouant désormais autrement.
 2. Un run complet du combat, puis `pokeblue eval --battle-policy` sur 8 parties.
 3. Skills suivants derrière le même contrat : stratégie (choix du prochain objectif :
    Phase 6), puis navigation. Chacun suit le même schéma : banque de départs,

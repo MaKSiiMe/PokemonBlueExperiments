@@ -10,7 +10,10 @@
 # Champs : map, block [x, y] (en blocs : `lb bc, y, x` dans le script), event,
 # when_set (le remplacement a lieu si l'événement est actif, ou s'il ne l'est pas),
 # block_id (nouveau bloc), source ; solvable_with : capacité qui permet au joueur
-# d'activer l'événement lui-même (pousser un rocher sur l'interrupteur avec Force).
+# d'activer l'événement lui-même (pousser un rocher sur l'interrupteur avec Force) ;
+# key : objet qui ouvre la porte quand on appuie sur A devant (engine/events/card_key.asm) ;
+# quiz : machine qui l'ouvre, [x, y] du joueur (tourné vers le haut) et bonne réponse
+# (data/events/hidden_events.asm : FALSE = 1re option, YES ; TRUE = NO).
 
 block_events:
   # ── Route Victoire : un rocher sur l'interrupteur ouvre la barrière ─────────────
@@ -48,26 +51,26 @@ block_events:
   - {map: VERMILION_GYM, block: [2, 2], event: EVENT_2ND_LOCK_OPENED, when_set: true, block_id: 0x05, source: scripts/VermilionGym.asm}
 
   # ── Sylphe SARL : portes verrouillées tant que la Carte Magnétique n'a pas servi ─
-  - {map: SILPH_CO_2F, block: [2, 2], event: EVENT_SILPH_CO_2_UNLOCKED_DOOR1, when_set: false, block_id: 0x54, source: scripts/SilphCo2F.asm}
-  - {map: SILPH_CO_2F, block: [2, 5], event: EVENT_SILPH_CO_2_UNLOCKED_DOOR2, when_set: false, block_id: 0x54, source: scripts/SilphCo2F.asm}
-  - {map: SILPH_CO_3F, block: [4, 4], event: EVENT_SILPH_CO_3_UNLOCKED_DOOR1, when_set: false, block_id: 0x5F, source: scripts/SilphCo3F.asm}
-  - {map: SILPH_CO_3F, block: [8, 4], event: EVENT_SILPH_CO_3_UNLOCKED_DOOR2, when_set: false, block_id: 0x5F, source: scripts/SilphCo3F.asm}
-  - {map: SILPH_CO_4F, block: [2, 6], event: EVENT_SILPH_CO_4_UNLOCKED_DOOR1, when_set: false, block_id: 0x54, source: scripts/SilphCo4F.asm}
-  - {map: SILPH_CO_4F, block: [6, 4], event: EVENT_SILPH_CO_4_UNLOCKED_DOOR2, when_set: false, block_id: 0x54, source: scripts/SilphCo4F.asm}
-  - {map: SILPH_CO_5F, block: [3, 2], event: EVENT_SILPH_CO_5_UNLOCKED_DOOR1, when_set: false, block_id: 0x5F, source: scripts/SilphCo5F.asm}
-  - {map: SILPH_CO_5F, block: [3, 6], event: EVENT_SILPH_CO_5_UNLOCKED_DOOR2, when_set: false, block_id: 0x5F, source: scripts/SilphCo5F.asm}
-  - {map: SILPH_CO_5F, block: [7, 5], event: EVENT_SILPH_CO_5_UNLOCKED_DOOR3, when_set: false, block_id: 0x5F, source: scripts/SilphCo5F.asm}
-  - {map: SILPH_CO_6F, block: [2, 6], event: EVENT_SILPH_CO_6_UNLOCKED_DOOR, when_set: false, block_id: 0x5F, source: scripts/SilphCo6F.asm}
-  - {map: SILPH_CO_7F, block: [5, 3], event: EVENT_SILPH_CO_7_UNLOCKED_DOOR1, when_set: false, block_id: 0x54, source: scripts/SilphCo7F.asm}
-  - {map: SILPH_CO_7F, block: [10, 2], event: EVENT_SILPH_CO_7_UNLOCKED_DOOR2, when_set: false, block_id: 0x54, source: scripts/SilphCo7F.asm}
-  - {map: SILPH_CO_7F, block: [10, 6], event: EVENT_SILPH_CO_7_UNLOCKED_DOOR3, when_set: false, block_id: 0x54, source: scripts/SilphCo7F.asm}
-  - {map: SILPH_CO_8F, block: [3, 4], event: EVENT_SILPH_CO_8_UNLOCKED_DOOR, when_set: false, block_id: 0x5F, source: scripts/SilphCo8F.asm}
-  - {map: SILPH_CO_9F, block: [1, 4], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR1, when_set: false, block_id: 0x5F, source: scripts/SilphCo9F.asm}
-  - {map: SILPH_CO_9F, block: [9, 2], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR2, when_set: false, block_id: 0x54, source: scripts/SilphCo9F.asm}
-  - {map: SILPH_CO_9F, block: [9, 5], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR3, when_set: false, block_id: 0x54, source: scripts/SilphCo9F.asm}
-  - {map: SILPH_CO_9F, block: [5, 6], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR4, when_set: false, block_id: 0x5F, source: scripts/SilphCo9F.asm}
-  - {map: SILPH_CO_10F, block: [5, 4], event: EVENT_SILPH_CO_10_UNLOCKED_DOOR, when_set: false, block_id: 0x54, source: scripts/SilphCo10F.asm}
-  - {map: SILPH_CO_11F, block: [3, 6], event: EVENT_SILPH_CO_11_UNLOCKED_DOOR, when_set: false, block_id: 0x20, source: scripts/SilphCo11F.asm}
+  - {map: SILPH_CO_2F, block: [2, 2], event: EVENT_SILPH_CO_2_UNLOCKED_DOOR1, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo2F.asm}
+  - {map: SILPH_CO_2F, block: [2, 5], event: EVENT_SILPH_CO_2_UNLOCKED_DOOR2, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo2F.asm}
+  - {map: SILPH_CO_3F, block: [4, 4], event: EVENT_SILPH_CO_3_UNLOCKED_DOOR1, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo3F.asm}
+  - {map: SILPH_CO_3F, block: [8, 4], event: EVENT_SILPH_CO_3_UNLOCKED_DOOR2, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo3F.asm}
+  - {map: SILPH_CO_4F, block: [2, 6], event: EVENT_SILPH_CO_4_UNLOCKED_DOOR1, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo4F.asm}
+  - {map: SILPH_CO_4F, block: [6, 4], event: EVENT_SILPH_CO_4_UNLOCKED_DOOR2, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo4F.asm}
+  - {map: SILPH_CO_5F, block: [3, 2], event: EVENT_SILPH_CO_5_UNLOCKED_DOOR1, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo5F.asm}
+  - {map: SILPH_CO_5F, block: [3, 6], event: EVENT_SILPH_CO_5_UNLOCKED_DOOR2, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo5F.asm}
+  - {map: SILPH_CO_5F, block: [7, 5], event: EVENT_SILPH_CO_5_UNLOCKED_DOOR3, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo5F.asm}
+  - {map: SILPH_CO_6F, block: [2, 6], event: EVENT_SILPH_CO_6_UNLOCKED_DOOR, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo6F.asm}
+  - {map: SILPH_CO_7F, block: [5, 3], event: EVENT_SILPH_CO_7_UNLOCKED_DOOR1, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo7F.asm}
+  - {map: SILPH_CO_7F, block: [10, 2], event: EVENT_SILPH_CO_7_UNLOCKED_DOOR2, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo7F.asm}
+  - {map: SILPH_CO_7F, block: [10, 6], event: EVENT_SILPH_CO_7_UNLOCKED_DOOR3, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo7F.asm}
+  - {map: SILPH_CO_8F, block: [3, 4], event: EVENT_SILPH_CO_8_UNLOCKED_DOOR, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo8F.asm}
+  - {map: SILPH_CO_9F, block: [1, 4], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR1, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo9F.asm}
+  - {map: SILPH_CO_9F, block: [9, 2], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR2, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo9F.asm}
+  - {map: SILPH_CO_9F, block: [9, 5], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR3, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo9F.asm}
+  - {map: SILPH_CO_9F, block: [5, 6], event: EVENT_SILPH_CO_9_UNLOCKED_DOOR4, when_set: false, key: CARD_KEY, block_id: 0x5F, source: scripts/SilphCo9F.asm}
+  - {map: SILPH_CO_10F, block: [5, 4], event: EVENT_SILPH_CO_10_UNLOCKED_DOOR, when_set: false, key: CARD_KEY, block_id: 0x54, source: scripts/SilphCo10F.asm}
+  - {map: SILPH_CO_11F, block: [3, 6], event: EVENT_SILPH_CO_11_UNLOCKED_DOOR, when_set: false, key: CARD_KEY, block_id: 0x20, source: scripts/SilphCo11F.asm}
 
   # ── Manoir Pokémon : barrières inversées par l'interrupteur ─────────────────────
   - {map: POKEMON_MANSION_1F, block: [12, 6], event: EVENT_MANSION_SWITCH_ON, when_set: false, block_id: 0x0E, source: scripts/PokemonMansion1F.asm Mansion1CheckReplaceSwitchDoorBlocks}
@@ -96,3 +99,17 @@ block_events:
   - {map: POKEMON_MANSION_B1F, block: [6, 11], event: EVENT_MANSION_SWITCH_ON, when_set: true, block_id: 0x5F, source: scripts/PokemonMansionB1F.asm MansionB1FCheckReplaceSwitchDoorBlocks}
   - {map: POKEMON_MANSION_B1F, block: [4, 3], event: EVENT_MANSION_SWITCH_ON, when_set: true, block_id: 0x0E, source: scripts/PokemonMansionB1F.asm MansionB1FCheckReplaceSwitchDoorBlocks}
   - {map: POKEMON_MANSION_B1F, block: [8, 8], event: EVENT_MANSION_SWITCH_ON, when_set: true, block_id: 0x0E, source: scripts/PokemonMansionB1F.asm MansionB1FCheckReplaceSwitchDoorBlocks}
+
+  # ── Arène de Cramois'Île : une bonne réponse au quiz ouvre la porte de la salle ───
+  - {map: CINNABAR_GYM, block: [9, 3], event: EVENT_CINNABAR_GYM_GATE1_UNLOCKED, when_set: false, quiz: {square: [15, 8], answer: "YES"}, block_id: 0x54, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [9, 3], event: EVENT_CINNABAR_GYM_GATE1_UNLOCKED, when_set: true, block_id: 0x0E, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [6, 3], event: EVENT_CINNABAR_GYM_GATE2_UNLOCKED, when_set: false, quiz: {square: [10, 2], answer: "NO"}, block_id: 0x54, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [6, 3], event: EVENT_CINNABAR_GYM_GATE2_UNLOCKED, when_set: true, block_id: 0x0E, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [6, 6], event: EVENT_CINNABAR_GYM_GATE3_UNLOCKED, when_set: false, quiz: {square: [9, 8], answer: "NO"}, block_id: 0x54, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [6, 6], event: EVENT_CINNABAR_GYM_GATE3_UNLOCKED, when_set: true, block_id: 0x0E, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [3, 8], event: EVENT_CINNABAR_GYM_GATE4_UNLOCKED, when_set: false, quiz: {square: [9, 14], answer: "NO"}, block_id: 0x5F, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [3, 8], event: EVENT_CINNABAR_GYM_GATE4_UNLOCKED, when_set: true, block_id: 0x0E, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [2, 6], event: EVENT_CINNABAR_GYM_GATE5_UNLOCKED, when_set: false, quiz: {square: [1, 14], answer: "YES"}, block_id: 0x54, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [2, 6], event: EVENT_CINNABAR_GYM_GATE5_UNLOCKED, when_set: true, block_id: 0x0E, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [2, 3], event: EVENT_CINNABAR_GYM_GATE6_UNLOCKED, when_set: false, quiz: {square: [1, 8], answer: "NO"}, block_id: 0x54, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
+  - {map: CINNABAR_GYM, block: [2, 3], event: EVENT_CINNABAR_GYM_GATE6_UNLOCKED, when_set: true, block_id: 0x0E, source: engine/events/hidden_events/cinnabar_gym_quiz.asm CinnabarGymGateCoords}
