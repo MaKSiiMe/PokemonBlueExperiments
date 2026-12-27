@@ -12,7 +12,7 @@ moteur relevées dans pokered (voir tilesets.json et docs/knowledge.md) :
 - arbre : tuile d'arbre coupable, si CUT est disponible ;
 - warps : d'une case de warp à la case du warp d'arrivée ; entrer sur une case de
   warp dont la tuile est une porte ou un escalier (warp_tiles) téléporte aussitôt ;
-  sinon (tapis en bord de carte) on y marche puis on appuie vers le bord (LAST_MAP : vers chaque
+  sinon on y marche puis on appuie vers le bord ou le tapis, voir `warp_push` (LAST_MAP : vers chaque
   carte qui mène à celle-ci) ; connexions : passage au bord de la carte voisine ;
 - dalles tournantes (scripts `*ArrowTilePlayerMovement`) : seule issue, la case
   d'arrivée imposée ;
@@ -20,33 +20,46 @@ moteur relevées dans pokered (voir tilesets.json et docs/knowledge.md) :
   chacun de ses étages (s'il exige un objet, comme la Clé Ascenseur, une fois obtenu).
 
 Obstacles dépendant de la progression (`Progress`) : PNJ immobiles visibles (objets
-activables masqués ou non ; un objet au sol ne bloque pas, on le ramasse en passant), rochers (franchissables avec STRENGTH), verrous scriptés
-(gates.yaml) et blocs remplacés selon un événement (block_events.yaml).
+activables masqués ou non ; un objet au sol ne bloque pas, on le ramasse en passant), rochers,
+verrous scriptés (gates.yaml) et blocs remplacés selon un événement (block_events.yaml).
+Une porte que le joueur sait ouvrir lui-même (Carte Magnétique en poche, quiz de
+Cramois'Île, rocher à pousser avec Force) compte comme ouverte et figure dans
+`MapGrid.doors` : à NavigationSkill de l'ouvrir. Les barrières du Manoir, elles, s'inversent
+toutes ensemble : `reach` cherche un trajet en actionnant les interrupteurs.
 
-Simplifications assumées : les PNJ qui se déplacent sont ignorés, un rocher est
-considéré comme franchissable dès que Force est disponible (les énigmes de rochers
-relèvent de la Phase 5), et les trous et courants ne sont pas modélisés.
+Simplifications assumées : les PNJ qui se déplacent sont ignorés, un rocher bloque le
+passage (sauf ceux que `push_plan` sait déplacer) et l'eau des Îles Écume emportée par le
+courant est infranchissable tant que les rochers ne l'ont pas arrêté.
 """
 
 from __future__ import annotations
 
 from collections import deque
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntFlag
 from functools import cache
 from pathlib import Path
 
 import yaml
 
-from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MOVE_IDS, TOGGLE_IDS
+from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAPS, MOVE_IDS, TOGGLE_IDS
 from pokeblue.knowledge.maps import LAST_MAP, MapData, load_map, map_names, world_rules
+from pokeblue.knowledge.puzzles import puzzle
 from pokeblue.state import ram_symbols as sym
 
 KNOWLEDGE_DIR = Path(__file__).parent
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 EDGE_OF = {"north": "up", "south": "down", "west": "left", "east": "right"}
+OUTSIDE_TILESETS = ("OVERWORLD", "PLATEAU")          # CheckIfInOutsideMap
+# Eau entraînée par le courant jusqu'à ce que deux rochers soient tombés dans les trous
+# (scripts/SeafoamIslandsB3F.asm, SeafoamIslandsB4F.asm).
+CURRENTS = {
+    "SEAFOAM_ISLANDS_B3F": ("EVENT_SEAFOAM3_BOULDER1_DOWN_HOLE", "EVENT_SEAFOAM3_BOULDER2_DOWN_HOLE"),
+    "SEAFOAM_ISLANDS_B4F": ("EVENT_SEAFOAM4_BOULDER1_DOWN_HOLE", "EVENT_SEAFOAM4_BOULDER2_DOWN_HOLE"),
+}
 BOULDER_SPRITE = "SPRITE_BOULDER"
+BOULDER_STAIRS = 0x15        # un rocher ne va pas sur un escalier (player_state.asm)
 
 
 class Ability(IntFlag):
@@ -64,6 +77,16 @@ FIELD_MOVES = {
     Ability.SURF: ("SURF", "SOULBADGE"),
     Ability.STRENGTH: ("STRENGTH", "RAINBOWBADGE"),
 }
+
+
+# Hors de ses salles, la Ligue est à refaire depuis le début : ses événements sont remis à
+# zéro dans le hall (scripts/IndigoPlateauLobby.asm), qu'on n'a pas encore retraversé après
+# une défaite. Le Champion, lui, reste battu (sauvegarde du Panthéon).
+LEAGUE_ROOMS = ("LORELEIS_ROOM", "BRUNOS_ROOM", "AGATHAS_ROOM", "LANCES_ROOM", "CHAMPIONS_ROOM", "HALL_OF_FAME")
+LEAGUE_EVENTS = sum(1 << EVENT_IDS[e] for e in (
+    "EVENT_BEAT_LORELEIS_ROOM_TRAINER_0", "EVENT_BEAT_BRUNOS_ROOM_TRAINER_0",
+    "EVENT_BEAT_AGATHAS_ROOM_TRAINER_0", "EVENT_BEAT_LANCES_ROOM_TRAINER_0", "EVENT_BEAT_LANCE",
+    "EVENT_LANCES_ROOM_LOCK_DOOR"))
 
 
 def _badge_bit(name: str) -> int:
@@ -97,8 +120,11 @@ class Progress:
             for ability, (move, badge) in FIELD_MOVES.items():
                 if MOVE_IDS[move] in known and state.has_badge(_badge_bit(badge)):
                     abilities |= ability
+        events = state.event_flags
+        if MAPS[state.map_id].name not in LEAGUE_ROOMS:
+            events &= ~LEAGUE_EVENTS
         return cls(
-            events=state.event_flags, badges=state.badges,
+            events=events, badges=state.badges,
             items=frozenset(item for item, qty in state.bag if qty),
             money=state.money, status_flags1=state.status_flags1,
             hidden_objects=state.hidden_objects, abilities=abilities,
@@ -151,6 +177,15 @@ def block_events() -> tuple[dict, ...]:
     return tuple(data["block_events"])
 
 
+@cache
+def holes() -> dict[str, dict[tuple[int, int], Square]]:
+    """Carte → case trouée → point de chute (holes.yaml)."""
+    out: dict[str, dict[tuple[int, int], Square]] = {}
+    for hole in yaml.safe_load((KNOWLEDGE_DIR / "holes.yaml").read_text(encoding="utf-8"))["holes"]:
+        out.setdefault(hole["map"], {})[tuple(hole["square"])] = Square(*hole["to"])
+    return out
+
+
 def gate_squares(gate: dict) -> list[tuple[int, int]]:
     squares = [tuple(sq) for sq in gate.get("squares", ())]
     if "rows" in gate:
@@ -182,21 +217,27 @@ def _warp_sources() -> dict[str, list[str]]:
 def _last_map_candidates(name: str, at: tuple[int, int]) -> tuple[str, ...]:
     """Cartes d'où l'on a pu entrer par la porte située en `at`.
 
-    LAST_MAP renvoie à wLastMap, la carte d'où l'on vient. Une porte (une ou deux
-    cases de warp voisines) n'est empruntée que depuis les cartes dont un warp arrive
-    sur elle : c'est ainsi qu'une porte de Route 22 mène à la Route 22 d'un côté et à
+    LAST_MAP renvoie à wLastMap, la dernière carte extérieure quittée (home/overworld.asm :
+    un escalier entre deux étages ne le change pas). Une porte (des cases de warp
+    voisines) n'est empruntée que depuis les cartes dont un warp arrive sur elle : c'est ainsi qu'une porte de Route 22 mène à la Route 22 d'un côté et à
     la Route 23 de l'autre (le script Route22Gate règle wLastMap selon le côté).
     """
     warps = load_map(name).warps
+    sources = _warp_sources().get(name, [])
+    sources = [s for s in sources if load_map(s).tileset in OUTSIDE_TILESETS] or sources
+    door = {at}
+    while grown := {(w.x, w.y) for w in warps if (w.x, w.y) not in door
+                    and any(abs(w.x - x) + abs(w.y - y) == 1 for x, y in door)}:
+        door |= grown
     matches = []
-    for source in _warp_sources().get(name, []):
+    for source in sources:
         for sw in load_map(source).warps:
             if sw.map == name and 1 <= sw.warp <= len(warps):
                 arrival = warps[sw.warp - 1]
-                if abs(arrival.x - at[0]) + abs(arrival.y - at[1]) <= 1:
+                if any(abs(arrival.x - x) + abs(arrival.y - y) <= 1 for x, y in door):
                     matches.append(source)
                     break
-    return tuple(matches) or tuple(_warp_sources().get(name, []))
+    return tuple(matches) or tuple(sources)
 
 
 # ── Grille d'une carte pour une progression donnée ────────────────────────────
@@ -208,6 +249,7 @@ class MapGrid:
     blocked: set[tuple[int, int]] = field(default_factory=set)
     boulders: set[tuple[int, int]] = field(default_factory=set)
     items: set[tuple[int, int]] = field(default_factory=set)   # objets au sol (à ramasser)
+    doors: dict[tuple[int, int], dict] = field(default_factory=dict)   # portes à ouvrir en passant
 
     @classmethod
     def build(cls, name: str, progress: Progress,
@@ -218,19 +260,27 @@ class MapGrid:
         data = load_map(name)
         tiles = [bytearray(row) for row in data.tiles]
         squares_of = bytes.fromhex(world_rules()["tilesets"][data.tileset]["block_squares"])
+        doors: dict[tuple[int, int], dict] = {}
         for ev in block_events():
             if ev["map"] != name:
                 continue
             active = progress.event(EVENT_IDS[ev["event"]])
+            bx, by = ev["block"]
             solvable = ev.get("solvable_with")
-            if solvable and progress.abilities & Ability[solvable]:
-                active = True   # énigme résoluble : le joueur peut activer l'événement
+            openable = (solvable and progress.abilities & Ability[solvable]) or ev.get("quiz") \
+                or (ev.get("key") and ITEM_IDS[ev["key"]] in progress.items)
+            if openable and not active:
+                active = True   # le joueur peut l'ouvrir : on planifie comme si c'était fait
+                doors[bx, by] = ev
+            elif not active and (bx, by) in doors:
+                active = True
             if active != ev["when_set"]:
                 continue
-            bx, by = ev["block"]
             for i in range(4):
                 tiles[2 * by + i // 2][2 * bx + i % 2] = squares_of[ev["block_id"] * 4 + i]
         grid = cls(data, tiles)
+        grid.doors = {(2 * bx + i, 2 * by + j): ev for (bx, by), ev in doors.items()
+                      for i in range(2) for j in range(2)}
         toggles = {t.object: t for t in data.toggles}
         for obj in data.objects:
             toggle = toggles.get(obj.index)
@@ -303,12 +353,13 @@ class Navigator:
         self._pairs = {kind: {(p["tileset"], frozenset(p["tiles"])) for p in pairs}
                        for kind, pairs in rules["tile_pair_collisions"].items()}
         self._passable = {ts: set(info["passable"]) for ts, info in world_rules()["tilesets"].items()}
+        self._carpets, self._carpet_rule = rules["warp_carpets"], rules["warp_carpet_rule"]
+        self._door_tiles = {ts: set(info["door_tiles"]) for ts, info in world_rules()["tilesets"].items()}
         self._warp_tiles = {ts: set(info["warp_tiles"]) for ts, info in world_rules()["tilesets"].items()}
 
     @classmethod
     def from_state(cls, state, abilities: Ability | None = None) -> Navigator:
         """Navigateur pour un GameState : progression et PNJ de la carte courante."""
-        from pokeblue.knowledge.gen1_data import MAPS
         live = {slot: (x, y) for slot, x, y in state.sprites}
         return cls(Progress.from_state(state, abilities), {MAPS[state.map_id].name: live})
 
@@ -326,14 +377,18 @@ class Navigator:
         """Case où l'on peut se trouver (à pied ou en surfant)."""
         if (x, y) in grid.blocked:
             return False
-        if (x, y) in grid.boulders and not self.progress.abilities & Ability.STRENGTH:
+        if (x, y) in grid.boulders:
             return False
         ts, tile = grid.data.tileset, grid.tile(x, y)
         if tile in self._passable[ts]:
             return True
         if self._is_water(ts, tile):
-            return bool(self.progress.abilities & Ability.SURF)
+            return bool(self.progress.abilities & Ability.SURF) and all(
+                self.progress.event(EVENT_IDS[e]) for e in CURRENTS.get(grid.data.name, ()))
         return tile in self._cut.get(ts, ()) and bool(self.progress.abilities & Ability.CUT)
+
+    def passable(self, name: str) -> set[int]:
+        return self._passable[load_map(name).tileset]
 
     def _pair_blocked(self, ts: str, a: int, b: int, on_water: bool) -> bool:
         return (ts, frozenset((a, b))) in self._pairs["water" if on_water else "land"]
@@ -364,18 +419,46 @@ class Navigator:
             if self._pair_blocked(ts, here, there, on_water):
                 continue
             if self.enterable(grid, nx, ny):
-                if self.immediate_warp(grid, nx, ny):
+                if (nx, ny) in holes().get(sq.map, ()):
+                    yield holes()[sq.map][nx, ny]
+                elif self.immediate_warp(grid, nx, ny):
                     # Poser le pied sur une porte ou un escalier téléporte aussitôt.
                     yield from self.warp_destinations(data, nx, ny)
                 else:
                     yield Square(sq.map, nx, ny)
-        if data.warp_at(sq.x, sq.y) is not None:
+        if self.immediate_warp(grid, sq.x, sq.y) or self.warp_push(grid, sq.x, sq.y):
             yield from self.warp_destinations(data, sq.x, sq.y)
 
     def immediate_warp(self, grid: MapGrid, x: int, y: int) -> bool:
         """Warp déclenché dès qu'on entre sur la case (tuile de porte ou de warp du
         tileset) ; les autres (tapis au bord d'une carte) demandent d'appuyer vers le bord."""
         return grid.data.warp_at(x, y) is not None and grid.tile(x, y) in self._warp_tiles[grid.data.tileset]
+
+    def warp_push(self, grid: MapGrid, x: int, y: int) -> str | None:
+        """Direction qui déclenche le warp (x, y) quand on est dessus : vers le bord de la
+        carte, ou vers une tuile de tapis. None : le jeu ne le déclenche jamais (Sylphe
+        SARL 1F, case (16, 10), présent dans les données mais inutilisable)."""
+        data, rule = grid.data, self._carpet_rule
+        if data.warp_at(x, y) is None:
+            return None
+        if y == data.square_height - 1:
+            return "down"
+        if y == 0:
+            return "up"
+        if x == 0:
+            return "left"
+        if x == data.square_width - 1:
+            return "right"
+        if data.name in rule["not_in_maps"] or not (
+                data.tileset in rule["tilesets"] or data.name in rule["maps"]):
+            return None
+        for name, (dx, dy) in DIRECTIONS.items():
+            tile = grid.tile(x + dx, y + dy)
+            carpet = tile == rule["any_direction"][data.name] if data.name in rule["any_direction"] \
+                else tile in self._carpets[name]
+            if carpet and not self.enterable(grid, x + dx, y + dy):
+                return name
+        return None
 
     def warp_destinations(self, data: MapData, x: int, y: int) -> Iterator[Square]:
         warp = data.warp_at(x, y)
@@ -393,7 +476,16 @@ class Navigator:
         for floor in data.elevator.floors:
             warps = load_map(floor.map).warps
             if 1 <= floor.warp <= len(warps):
-                yield Square(floor.map, warps[floor.warp - 1].x, warps[floor.warp - 1].y)
+                yield self._arrival(floor.map, warps[floor.warp - 1])
+
+    def _arrival(self, name: str, warp) -> Square:
+        """Case où l'on reprend la main : sur une porte, le jeu fait d'abord avancer d'un pas
+        vers le bas (PlayerStepOutFromDoor, engine/overworld/auto_movement.asm)."""
+        grid = self.grid(name)
+        if grid.tile(warp.x, warp.y) in self._door_tiles[grid.data.tileset] \
+                and grid.data.in_bounds(warp.x, warp.y + 1) and self.enterable(grid, warp.x, warp.y + 1):
+            return Square(name, warp.x, warp.y + 1)
+        return Square(name, warp.x, warp.y)
 
     def _across_connection(self, data: MapData, sq: Square, direction: str) -> Square | None:
         edge = next((e for e, d in EDGE_OF.items() if d == direction), None)
@@ -422,8 +514,7 @@ class Navigator:
                 continue
             warps = load_map(name).warps
             if 1 <= warp_no <= len(warps):
-                w = warps[warp_no - 1]
-                yield Square(name, w.x, w.y)
+                yield self._arrival(name, warps[warp_no - 1])
 
     # ── Recherche ─────────────────────────────────────────────────────────────
 
@@ -441,6 +532,85 @@ class Navigator:
                 edge = [(x, y) for y in range(data.square_height)]
             squares += [Square(name, x, y) for x, y in edge if self.enterable(grid, x, y)]
         return squares
+
+    def reach(self, start: Square, goal) -> tuple[Path | None, Square | None]:
+        """Chemin de `start` vers `goal`. S'il faut d'abord inverser les barrières du Manoir,
+        le chemin s'arrête au premier interrupteur, renvoyé en second."""
+        found = self.search([start], goal)
+        switches = puzzle("mansion_switches")
+        levers = {Square(*sq) for sq in switches["squares"]}
+        if found is not None or self.progress.events is None:
+            return found, None
+        flipped = Navigator(replace(self.progress, events=self.progress.events
+                                    ^ (1 << EVENT_IDS[switches["event"]])), self._live)
+        sides = (self, flipped)
+        first = (start, 0)
+        parents: dict[tuple[Square, int], tuple[Square, int] | None] = {first: None}
+        queue = deque([first])
+        while queue:
+            node = queue.popleft()
+            sq, side = node
+            if goal(sq):
+                trail = [node]
+                while parents[trail[-1]] is not None:
+                    trail.append(parents[trail[-1]])
+                trail.reverse()
+                cut = next(i for i, (_, s) in enumerate(trail) if s)
+                return Path(tuple(sq for sq, _ in trail[:cut])), trail[cut][0]
+            around = [(nxt, side) for nxt in sides[side].neighbors(sq)]
+            if sq in levers:
+                around.append((sq, 1 - side))
+            for nxt in around:
+                if nxt not in parents:
+                    parents[nxt] = node
+                    queue.append(nxt)
+        return None, None
+
+    def push_plan(self, player: Square, boulder: tuple[int, int],
+                  target: tuple[int, int]) -> dict[tuple, str] | None:
+        """Pousser le rocher `boulder` jusqu'à `target` : direction à presser pour chaque
+        (position du joueur, position du rocher) du trajet. Les autres rochers ne bougent
+        pas ; pousser avance le rocher d'une case et laisse le joueur en place. Règles :
+        TryPushingBoulder et CheckForCollisionWhenPushingBoulder."""
+        grid = self.grid(player.map)
+        data, ts = grid.data, grid.data.tileset
+        solid = grid.blocked | (grid.boulders - {boulder}) | grid.items
+        falls = holes().get(player.map, {})
+
+        def free(x: int, y: int) -> bool:
+            return data.in_bounds(x, y) and (x, y) not in solid and grid.tile(x, y) in self._passable[ts] \
+                and ((x, y) not in grid.doors)
+
+        first = ((player.x, player.y), boulder)
+        parents: dict[tuple, tuple | None] = {first: None}
+        queue = deque([first])
+        while queue:
+            node = queue.popleft()
+            (x, y), rock = node
+            if rock == target:
+                plan = {}
+                while parents[node] is not None:
+                    before, name = parents[node]
+                    plan[before] = name
+                    node = before
+                return plan
+            for name, (dx, dy) in DIRECTIONS.items():
+                ahead = (x + dx, y + dy)
+                if ahead == rock:
+                    beyond = (rock[0] + dx, rock[1] + dy)
+                    if not free(*beyond) or grid.tile(*beyond) == BOULDER_STAIRS or self._pair_blocked(
+                            ts, grid.tile(x, y), grid.tile(*beyond), False):
+                        continue
+                    nxt = ((x, y), beyond)
+                elif free(*ahead) and ahead not in falls and not self.immediate_warp(grid, *ahead) \
+                        and not self._pair_blocked(ts, grid.tile(x, y), grid.tile(*ahead), False):
+                    nxt = (ahead, rock)
+                else:
+                    continue
+                if nxt not in parents:
+                    parents[nxt] = (node, name)
+                    queue.append(nxt)
+        return None
 
     def search(self, starts: Iterable[Square], goal) -> Path | None:
         """Plus court chemin (en cases) d'un départ vers une case satisfaisant `goal`."""

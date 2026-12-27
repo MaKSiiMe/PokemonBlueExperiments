@@ -43,3 +43,25 @@ vermilion_trash_cans:
   # Après un échec, le 1er interrupteur est retiré au sort : `call Random / and $e`,
   # donc dans une poubelle d'indice pair.
   first_lock_after_reset: even
+
+# Interrupteurs du Manoir Pokémon : chacun inverse toutes les barrières (événement
+# EVENT_MANSION_SWITCH_ON). `squares` : [carte, x, y] du joueur, tourné vers le haut
+# (la statue est la case au-dessus) — data/events/hidden_events.asm, Mansion*Script_Switches.
+mansion_switches:
+  event: EVENT_MANSION_SWITCH_ON
+  squares:
+    - [POKEMON_MANSION_1F, 2, 6]
+    - [POKEMON_MANSION_2F, 2, 12]
+    - [POKEMON_MANSION_3F, 10, 6]
+    - [POKEMON_MANSION_B1F, 20, 4]
+    - [POKEMON_MANSION_B1F, 18, 26]
+
+# Rochers de la Route Victoire : `event` devient actif quand un rocher de `map` est sur
+# `target`. `after` : événement à obtenir d'abord (le rocher doit tomber de l'étage du
+# dessus) — scripts/VictoryRoad1F.asm, VictoryRoad2F.asm, VictoryRoad3F.asm.
+boulders:
+  - {event: EVENT_VICTORY_ROAD_1_BOULDER_ON_SWITCH, map: VICTORY_ROAD_1F, target: [17, 13]}
+  - {event: EVENT_VICTORY_ROAD_2_BOULDER_ON_SWITCH1, map: VICTORY_ROAD_2F, target: [1, 16]}
+  - {event: EVENT_VICTORY_ROAD_3_BOULDER_ON_SWITCH1, map: VICTORY_ROAD_3F, target: [3, 5]}
+  - {event: EVENT_VICTORY_ROAD_3_BOULDER_ON_SWITCH2, map: VICTORY_ROAD_3F, target: [23, 15]}
+  - {event: EVENT_VICTORY_ROAD_2_BOULDER_ON_SWITCH2, map: VICTORY_ROAD_2F, target: [9, 16], after: EVENT_VICTORY_ROAD_3_BOULDER_ON_SWITCH2}
