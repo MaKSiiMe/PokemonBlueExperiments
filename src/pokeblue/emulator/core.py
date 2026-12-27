@@ -31,8 +31,10 @@ from pokeblue.state.memory import HIGH_END, HIGH_START, WRAM_END, WRAM_START, Me
 
 ACTIONS = ("up", "down", "left", "right", "a", "b", "start", "select")
 DIRECTIONS = frozenset({"up", "down", "left", "right"})
+LONG = "2"             # suffixe d'appui long : « up2 » fait deux cases à vélo
 TICKS_PER_ACTION = 24   # ~0,4 s : un pas complet (16 frames) et sa fin
 HOLD_FRAMES = 8         # appui d'une direction : exactement un pas
+LONG_HOLD_FRAMES = 16   # à vélo (8 frames par case) : exactement deux cases
 PRESS_FRAMES = 4        # appui des autres boutons
 
 
@@ -96,9 +98,11 @@ class Emulator:
 
     def act(self, button: str, render: bool = False) -> None:
         """Une action de `TICKS_PER_ACTION` frames (voir le docstring du module)."""
-        if button not in ACTIONS:
+        name = button.removesuffix(LONG)
+        if name not in ACTIONS or (name != button and name not in DIRECTIONS):
             raise ValueError(f"bouton inconnu : {button!r}")
-        hold = HOLD_FRAMES if button in DIRECTIONS else PRESS_FRAMES
+        hold = LONG_HOLD_FRAMES if name != button else HOLD_FRAMES if name in DIRECTIONS else PRESS_FRAMES
+        button = name
         self.pyboy.button(button, delay=hold)
         self.tick(TICKS_PER_ACTION - 1)
         self.tick(1, render)

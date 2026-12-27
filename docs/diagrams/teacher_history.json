@@ -1,0 +1,138 @@
+[
+ {
+  "name": "First version",
+  "date": "2026-10-02",
+  "plot": false,
+  "runs": 8,
+  "reached": {
+   "beat_brock": 8,
+   "beat_misty": 8,
+   "beat_lt_surge": 0,
+   "beat_erika": 0,
+   "beat_koga": 0,
+   "beat_sabrina": 0,
+   "beat_blaine": 0,
+   "beat_viridian_giovanni": 0,
+   "beat_lance": 0,
+   "beat_champion": 0
+  },
+  "median": {
+   "beat_brock": 8300,
+   "beat_misty": 15435
+  }
+ },
+ {
+  "name": "October",
+  "date": "2026-10-02",
+  "plot": true,
+  "runs": 8,
+  "reached": {
+   "beat_brock": 8,
+   "beat_misty": 8,
+   "beat_lt_surge": 8,
+   "beat_erika": 8,
+   "beat_koga": 0,
+   "beat_sabrina": 0,
+   "beat_blaine": 0,
+   "beat_viridian_giovanni": 0,
+   "beat_lance": 0,
+   "beat_champion": 0
+  },
+  "median": {
+   "beat_brock": 8000,
+   "beat_misty": 15430,
+   "beat_lt_surge": 27410,
+   "beat_erika": 33605
+  }
+ },
+ {
+  "name": "Full route, first try",
+  "date": "2026-12-27",
+  "plot": false,
+  "runs": 10,
+  "reached": {
+   "beat_brock": 10,
+   "beat_misty": 10,
+   "beat_lt_surge": 10,
+   "beat_erika": 10,
+   "beat_koga": 10,
+   "beat_sabrina": 9,
+   "beat_blaine": 9,
+   "beat_viridian_giovanni": 9,
+   "beat_lance": 3,
+   "beat_champion": 3
+  },
+  "median": {
+   "beat_brock": 8645,
+   "beat_misty": 18050,
+   "beat_lt_surge": 27765,
+   "beat_erika": 33620,
+   "beat_koga": 43945,
+   "beat_sabrina": 53400,
+   "beat_blaine": 57970,
+   "beat_viridian_giovanni": 62160,
+   "beat_lance": 79360,
+   "beat_champion": 82560
+  }
+ },
+ {
+  "name": "On foot",
+  "date": "2026-12-27",
+  "plot": true,
+  "runs": 10,
+  "reached": {
+   "beat_brock": 10,
+   "beat_misty": 10,
+   "beat_lt_surge": 10,
+   "beat_erika": 10,
+   "beat_koga": 10,
+   "beat_sabrina": 10,
+   "beat_blaine": 10,
+   "beat_viridian_giovanni": 10,
+   "beat_lance": 10,
+   "beat_champion": 10
+  },
+  "median": {
+   "beat_brock": 8415,
+   "beat_misty": 16330,
+   "beat_lt_surge": 26465,
+   "beat_erika": 33195,
+   "beat_koga": 44085,
+   "beat_sabrina": 52820,
+   "beat_blaine": 56625,
+   "beat_viridian_giovanni": 58630,
+   "beat_lance": 69245,
+   "beat_champion": 71875
+  }
+ },
+ {
+  "name": "Bike, Fly, Repel",
+  "date": "2026-12-27",
+  "plot": true,
+  "runs": 9,
+  "reached": {
+   "beat_brock": 9,
+   "beat_misty": 9,
+   "beat_lt_surge": 9,
+   "beat_erika": 9,
+   "beat_koga": 9,
+   "beat_sabrina": 9,
+   "beat_blaine": 9,
+   "beat_viridian_giovanni": 9,
+   "beat_lance": 9,
+   "beat_champion": 9
+  },
+  "median": {
+   "beat_brock": 6700,
+   "beat_misty": 15290,
+   "beat_lt_surge": 20540,
+   "beat_erika": 26340,
+   "beat_koga": 34240,
+   "beat_sabrina": 39870,
+   "beat_blaine": 41610,
+   "beat_viridian_giovanni": 42500,
+   "beat_lance": 51080,
+   "beat_champion": 52720
+  }
+ }
+]

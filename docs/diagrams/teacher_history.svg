@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" role="img" aria-label="Teacher versions: median actions to reach each milestone"><style>
+  .bg{fill:#fff}.t{fill:#191919}.s{fill:#666}.g{stroke:#e6e6e6}
+  .c0{stroke:#257de0;fill:#257de0}.c1{stroke:#f47230;fill:#f47230}.c2{stroke:#00b894;fill:#00b894}
+  .ring{stroke:#fff}
+  @media (prefers-color-scheme:dark){.bg{fill:#191919}.t{fill:#efefef}.s{fill:#9c9c9c}.g{stroke:#333}
+  .c0{stroke:#338ced;fill:#338ced}.c1{stroke:#e76624;fill:#e76624}.c2{stroke:#00a888;fill:#00a888}.ring{stroke:#191919}}
+  text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif}.h{font-size:17px;font-weight:600}
+  .l{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.g{stroke-width:1}
+</style>
+<rect class="bg" width="900" height="460"/>
+<text class="t h" x="24" y="30">Each version of the teacher goes further, then faster</text>
+<text class="s" x="24" y="51">Median actions to reach each milestone, from a new game (1 action = 0.4 s of game time)</text>
+<line class="g" x1="100" x2="750" y1="380.0" y2="380.0"/><text class="s" x="90" y="384.0" text-anchor="end">Brock</text>
+<line class="g" x1="100" x2="750" y1="346.0" y2="346.0"/><text class="s" x="90" y="350.0" text-anchor="end">Misty</text>
+<line class="g" x1="100" x2="750" y1="312.0" y2="312.0"/><text class="s" x="90" y="316.0" text-anchor="end">Lt. Surge</text>
+<line class="g" x1="100" x2="750" y1="278.0" y2="278.0"/><text class="s" x="90" y="282.0" text-anchor="end">Erika</text>
+<line class="g" x1="100" x2="750" y1="244.0" y2="244.0"/><text class="s" x="90" y="248.0" text-anchor="end">Koga</text>
+<line class="g" x1="100" x2="750" y1="210.0" y2="210.0"/><text class="s" x="90" y="214.0" text-anchor="end">Sabrina</text>
+<line class="g" x1="100" x2="750" y1="176.0" y2="176.0"/><text class="s" x="90" y="180.0" text-anchor="end">Blaine</text>
+<line class="g" x1="100" x2="750" y1="142.0" y2="142.0"/><text class="s" x="90" y="146.0" text-anchor="end">Giovanni</text>
+<line class="g" x1="100" x2="750" y1="108.0" y2="108.0"/><text class="s" x="90" y="112.0" text-anchor="end">Elite Four</text>
+<line class="g" x1="100" x2="750" y1="74.0" y2="74.0"/><text class="s" x="90" y="78.0" text-anchor="end">Champion</text>
+<text class="s" x="100.0" y="440" text-anchor="middle">0</text>
+<text class="s" x="262.5" y="440" text-anchor="middle">20,000</text>
+<text class="s" x="425.0" y="440" text-anchor="middle">40,000</text>
+<text class="s" x="587.5" y="440" text-anchor="middle">60,000</text>
+<text class="s" x="750.0" y="440" text-anchor="middle">80,000</text>
+<polyline class="l c0" style="fill:none" points="100.0,414.0 165.0,380.0 225.4,346.0 322.7,312.0 373.0,278.0"/>
+<circle class="c0" cx="373.0" cy="278.0" r="5"/><circle class="ring" cx="373.0" cy="278.0" r="6" fill="none" stroke-width="2"/>
+<text class="t" x="385.0" y="296.0" font-weight="600">October</text><text class="s" x="385.0" y="312.0">8/8 games, then stuck</text>
+<polyline class="l c1" style="fill:none" points="100.0,414.0 168.4,380.0 232.7,346.0 315.0,312.0 369.7,278.0 458.2,244.0 529.2,210.0 560.1,176.0 576.4,142.0 662.6,108.0 684.0,74.0"/>
+<circle class="c1" cx="684.0" cy="74.0" r="5"/><circle class="ring" cx="684.0" cy="74.0" r="6" fill="none" stroke-width="2"/>
+<text class="t" x="696.0" y="74.0" font-weight="600">On foot</text><text class="s" x="696.0" y="90.0">71,875 · 10/10 games</text>
+<polyline class="l c2" style="fill:none" points="100.0,414.0 154.4,380.0 224.2,346.0 266.9,312.0 314.0,278.0 378.2,244.0 423.9,210.0 438.1,176.0 445.3,142.0 515.0,108.0 528.4,74.0"/>
+<circle class="c2" cx="528.4" cy="74.0" r="5"/><circle class="ring" cx="528.4" cy="74.0" r="6" fill="none" stroke-width="2"/>
+<text class="t" x="540.4" y="74.0" font-weight="600">Bike, Fly, Repel</text><text class="s" x="540.4" y="90.0">52,720 · 9/9 games</text>
+</svg>

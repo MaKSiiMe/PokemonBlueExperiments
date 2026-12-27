@@ -35,7 +35,7 @@ from pokeblue.knowledge.gen1_data import (
     type_multiplier,
 )
 from pokeblue.skills.base import BaseSkill, Button, Goal
-from pokeblue.skills.menu_reader import Menu, read_menu, screen_text
+from pokeblue.skills.menu_reader import Menu, naming_screen, read_menu, screen_text
 from pokeblue.skills.menus import HM_MOVES, bag_button
 from pokeblue.state.game_state import BattleMon, GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
@@ -289,6 +289,8 @@ class BattleSkill(BaseSkill):
             self.heal_on_active = False
             return "a"
         screen = Screen(state.tilemap)
+        if naming_screen(screen):
+            return "start"
         menu = read_menu(screen)
         if menu is None:
             return "a"
@@ -376,8 +378,11 @@ class BattleSkill(BaseSkill):
             return "a"
         species, ball = (self.goal.get("catch") if self.goal else None) or (None, None)
         self.throwing = None
-        if ball and state.battle.enemy.species == SPECIES_IDS[species] and state.item_count(ITEM_IDS[ball]):
-            self.throwing = ITEM_IDS[ball]
+        wanted = (species,) if isinstance(species, str) else species or ()
+        balls = (ball,) if isinstance(ball, str) else ball or ()
+        ball = next((ITEM_IDS[b] for b in balls if state.item_count(ITEM_IDS[b])), None)
+        if ball and state.battle.enemy.species in {SPECIES_IDS[s] for s in wanted}:
+            self.throwing = ball
             return self._grid_move(screen, positions["ITEM"])
         if self._fresh_decision() is not None and not action_mask(state)[self.decision]:
             self.decision = None         # devenue illégale (dresseur, plus de PP…)

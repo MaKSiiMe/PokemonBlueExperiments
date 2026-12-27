@@ -8,7 +8,7 @@ from pokeblue.orchestrator.runner import RunResult
 
 def _result(seed, milestones, badges, failures=()):
     r = RunResult(seed=seed, initial_wait=0, steps=1000, milestones=milestones, badges=badges,
-                  final_levels=[20], kos=seed, blackouts=0)
+                  final_levels=[20], kos=seed, blackouts=0, starter="SQUIRTLE")
     r.failures = list(failures)
     return r.to_json()
 
@@ -28,9 +28,13 @@ def test_summary_aggregates_runs():
     md = to_markdown(report)
     assert "| beat_brock | 50% | 800 (800–800) |" in md
     assert "f.state" in md
+    assert report["starters"]["SQUIRTLE"] == {"runs": 2, "champion": 0, "steps": None,
+                                              "blackouts": {"median": 0, "min": 0, "max": 0}}
+    assert "| SQUIRTLE | 2 | 0 | — | 0 (0–0) |" in md
 
 
 def test_eval_config_from_yaml():
     config = EvalConfig.from_yaml(Path("configs/eval/baseline.yaml"))
     assert config.runs >= 1 and config.run.max_steps > 0
     assert 0 < config.run.strategy.heal_below < 1
+    assert config.runs % len(config.starters) == 0          # autant de parties par starter

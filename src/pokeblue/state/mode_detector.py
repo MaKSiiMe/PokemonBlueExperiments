@@ -28,6 +28,10 @@ from pokeblue.state.screen import Screen
 _NORMAL_FADE_INDEX = 3   # FadePal4
 _FADE_ENTRY_SIZE = 3
 
+# Le clignotement du poison (ChangeBGPalColor0_4Frames, engine/gfx/screen_effects.asm) laisse
+# la couleur 0 effacée : invisible d'ordinaire, mais une grotte sombre garde une autre palette.
+POISON_FLASH_MASK = 0b11111100
+
 # Cadre d'information du menu des attaques : type de l'attaque sous le curseur, ou
 # « disabled! » si elle est sous Entrave (DisabledText, engine/battle/core.asm).
 MOVE_MENU_MARKERS = ("TYPE/", "disabled!")
@@ -60,7 +64,8 @@ def steady_bgp(map_pal_offset: int) -> int:
 
 def detect_mode(state: GameState) -> Mode:
     screen = Screen(state.tilemap)
-    if not state.lcd_on or state.bgp != steady_bgp(state.map_pal_offset):
+    steady = steady_bgp(state.map_pal_offset)
+    if not state.lcd_on or state.bgp not in (steady, steady & POISON_FLASH_MASK):
         return Mode.TRANSITION
 
     if state.battle is not None:

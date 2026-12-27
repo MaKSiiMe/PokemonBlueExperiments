@@ -70,6 +70,9 @@ class RunResult:
     blackouts: int = 0
     battles: dict[str, int] = field(default_factory=lambda: {"wild": 0, "trainer": 0})
     failures: list[dict] = field(default_factory=list)
+    starter: str = ""
+    final_party: list[str] = field(default_factory=list)
+    events: dict[str, int] = field(default_factory=dict)       # drapeau du jeu → action où il se lève
 
     def to_json(self) -> dict:
         return asdict(self)
@@ -90,6 +93,10 @@ class MetricsTracker:
                 r.blackouts += 1
             if state.battle is not None and prev.battle is None:
                 r.battles["wild" if state.battle.is_wild else "trainer"] += 1
+        if prev is None or state.event_flags != prev.event_flags:
+            for e in set_bits(state.event_flags & ~(prev.event_flags if prev else 0)):
+                if e in EVENTS:
+                    r.events.setdefault(EVENTS[e], step)
         if step % MILESTONE_CHECK_EVERY == 0 or prev is None:
             for m in completed(Progress.from_state(state)):
                 r.milestones.setdefault(m.id, step)
@@ -119,7 +126,7 @@ def battle_record(state: GameState, seed: int, step: int, path: str) -> dict:
 def run_episode(config: RunConfig) -> RunResult:
     rng = random.Random(config.seed)
     wait = rng.randrange(config.max_initial_wait + 1) if config.max_initial_wait else 0
-    result = RunResult(seed=config.seed, initial_wait=wait)
+    result = RunResult(seed=config.seed, initial_wait=wait, starter=config.strategy.starter)
     log_dir = Path(config.log_dir) if config.log_dir else None
     tracker = MetricsTracker(result)
     t0 = time.perf_counter()
@@ -204,6 +211,7 @@ def run_episode(config: RunConfig) -> RunResult:
         result.next_milestone = m.id if m else None
         result.final_map = MAPS[state.map_id].name
         result.final_levels = [mon.level for mon in state.party]
+        result.final_party = [SPECIES[mon.species].name for mon in state.party if mon.species in SPECIES]
         if log_dir:
             emu.save_state_to(log_dir / "final.state")
             (log_dir / "result.json").write_text(json.dumps(result.to_json(), indent=2), encoding="utf-8")

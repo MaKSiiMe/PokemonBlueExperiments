@@ -23,7 +23,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from pokeblue.knowledge.gen1_data import MAPS
+from pokeblue.knowledge.gen1_data import ITEM_IDS, MAPS
 from pokeblue.knowledge.maps import load_map
 from pokeblue.orchestrator.strategy import Strategy
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
@@ -32,8 +32,10 @@ from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
 from pokeblue.skills.menus import (
     BuySkill,
+    FieldItemSkill,
     FieldMoveSkill,
     MedicineSkill,
+    OptionsSkill,
     TeachMoveSkill,
     UseItemSkill,
 )
@@ -42,6 +44,7 @@ from pokeblue.skills.puzzles import TrashCanMemory, TrashCanSkill
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 
+IDLE_LIMIT = 100                      # aucune attente légitime n'est aussi longue
 REPLAN_EVERY = 200
 MAX_SAME_FAILURES = 3      # échecs consécutifs d'un objectif avant une marche aléatoire
 STUCK_FAILURES = 12        # échecs consécutifs (tous objectifs) : run abandonné
@@ -98,12 +101,16 @@ class Orchestrator:
             "navigate": NavigationSkill(), "heal": HealSkill(), "train": TrainSkill(),
             "dialog": DialogSkill(), "wander": WanderSkill(self.rng),
             "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(self.cans), "buy": BuySkill(),
-            "use_item": UseItemSkill(), "medicine": MedicineSkill(),
+            "use_item": UseItemSkill(), "medicine": MedicineSkill(), "options": OptionsSkill(),
         }
         self.field_move = FieldMoveSkill()
+        self.field_item = FieldItemSkill()
+        self.use_repel = False                # réévalué à chaque décision
         self.sub: BaseSkill | None = None     # capacité de terrain demandée par la navigation
         self.battle = BattleSkill(self.battle_policy)
         self.in_battle = False
+        self.idle = 0                         # actions d'affilée sans bouton
+        self.wiped = False                    # toute l'équipe K.O., défaite déjà comptée
         self.active: BaseSkill | None = None
         self.active_goal: Goal | None = None
         self.decision_point = True
@@ -122,18 +129,33 @@ class Orchestrator:
     # ── Boucle ────────────────────────────────────────────────────────────────
 
     def step(self, state: GameState) -> Button | None:
+        button = self._step(state)
+        self.idle = 0 if button else self.idle + 1
+        if self.idle >= IDLE_LIMIT and not self.finished:
+            self.idle = 0
+            return "b"                        # sans effet sur une scène, ferme un message oublié
+        return button
+
+    def _step(self, state: GameState) -> Button | None:
         self.steps += 1
         self.cans.update(state)
         mode = detect_mode(state)
 
         if state.battle is not None:
+            if state.all_fainted and not self.wiped and state.battle.is_trainer:
+                self.strategy.defeated(state)
+            self.wiped = state.all_fainted
             return self._battle_step(state)
         if self.in_battle:
             self.in_battle = False
             self.decision_point = True
 
-        if mode is Mode.TRANSITION or not load_map(MAPS[state.map_id].name).in_bounds(state.x, state.y):
-            return None                       # changement de carte : coordonnées pas encore à jour
+        if mode is Mode.TRANSITION:
+            return None
+        if not load_map(MAPS[state.map_id].name).in_bounds(state.x, state.y):
+            # Changement de carte : coordonnées pas encore à jour. On attend, sauf si un message
+            # retient le jeu (Pokémon K.O. du poison pile sur la frontière).
+            return dialog_button(state)
         if self.sub is not None:
             return self._sub_step(state)
         if mode is Mode.OVERWORLD and not state.scripted and (
@@ -153,13 +175,21 @@ class Orchestrator:
         if state.scripted:
             self.decision_point = True
 
+        nav = getattr(self.active, "nav", self.active)
+        if isinstance(nav, NavigationSkill):
+            nav.use_repel = self.use_repel
         button = self.active.act(state)
         status = self.active.status(state)
         if status is not SkillStatus.RUNNING:
             self._finish(state, self.active, status)
         elif getattr(self.active, "needs_field_move", None):
-            self.sub = self.field_move
-            self.sub.start(Goal("field_move", {"move": self.active.needs_field_move}), state)
+            need = self.active.needs_field_move
+            if need in ITEM_IDS:               # vélo, Repousse
+                self.sub = self.field_item
+                self.sub.start(Goal("field_item", {"item": need}), state)
+            else:
+                self.sub = self.field_move
+                self.sub.start(Goal("field_move", {"move": need, "town": self.active.fly_town}), state)
         return button
 
     def _sub_step(self, state: GameState) -> Button | None:
@@ -214,6 +244,7 @@ class Orchestrator:
         if self.active is not None and self.active_goal == goal:
             return
         self.active_goal = goal
+        self.use_repel = self.strategy.avoids_battles(state, goal)
         self.active = self.skills[goal.kind]
         self.active.start(goal, state)
 

@@ -20,6 +20,7 @@ import math
 import random
 from dataclasses import dataclass
 
+from pokeblue.knowledge.experience import exp_for_level
 from pokeblue.knowledge.gen1_data import (
     CHARMAP,
     LEARNSETS,
@@ -33,22 +34,8 @@ from pokeblue.state import ram_symbols as sym
 OPP_ID_OFFSET = 200          # constants/trainer_constants.asm
 NAME_TERMINATOR = 0x50       # « @ » de la charmap
 PARTY_TERMINATOR = 0xFF
-# data/growth_rates.asm : (a, b, c, d, e) pour exp = a/b·n³ + c·n² + d·n − e
-GROWTH_RATES = {
-    "GROWTH_MEDIUM_FAST": (1, 1, 0, 0, 0),
-    "GROWTH_SLIGHTLY_FAST": (3, 4, 10, 0, 30),
-    "GROWTH_SLIGHTLY_SLOW": (3, 4, 20, 0, 70),
-    "GROWTH_MEDIUM_SLOW": (6, 5, -15, 100, 140),
-    "GROWTH_FAST": (4, 5, 0, 0, 0),
-    "GROWTH_SLOW": (5, 4, 0, 0, 0),
-}
 TRAINER_IDS = {name: cid for cid, name in TRAINER_CLASSES.items()}
 MAX_STAT_EXP = 65_535       # expérience de stat : 2 octets
-
-
-def exp_for_level(growth: str, level: int) -> int:
-    a, b, c, d, e = GROWTH_RATES[growth]
-    return max(0, level ** 3 * a // b + c * level ** 2 + d * level - e)
 
 
 def stat_exp_bonus(stat_exp: int) -> int:

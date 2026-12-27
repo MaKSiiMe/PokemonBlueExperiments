@@ -22,7 +22,7 @@ from pokeblue.skills.base import BaseSkill, Goal, SkillStatus
 from pokeblue.skills.battle import BattleSkill, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
 from pokeblue.skills.menu_reader import read_menu
-from pokeblue.skills.menus import bag_button, item_label, weakest_move_slot
+from pokeblue.skills.menus import bag_button, item_label, quick_options, weakest_move_slot
 from pokeblue.skills.navigation import NavigationSkill, direction_between
 from pokeblue.state import ram_symbols as sym
 from pokeblue.state.game_state import Battle, BattleMon, GameState, PartyMon, VisibleSprite
@@ -202,7 +202,7 @@ def test_direction_between_handles_ledge_jumps():
 def test_needs_heal():
     assert not needs_heal(state(party=[mon(hp=30)]), 0.5)
     assert needs_heal(state(party=[mon(hp=10)]), 0.5)
-    assert needs_heal(state(party=[mon(hp=30), mon(hp=0)]), 0.1)
+    assert needs_heal(state(party=[mon(hp=30), mon("LAPRAS", hp=0)]), 0.1)
     assert needs_heal(state(party=[mon(moves=("TACKLE",), pp=(0, 0, 0, 0))]), 0.5)   # plus de PP
 
 
@@ -228,7 +228,8 @@ def test_milestone_steps_follow_event_flags():
 
 def test_strategy_starts_with_starter_and_trains_before_brock():
     strategy = Strategy()
-    assert strategy.decide(state(map_id=0, x=10, y=16)) == Goal(
+    assert strategy.decide(state(map_id=0, x=10, y=16)) == Goal("options")       # texte rapide d'abord
+    assert strategy.decide(state(map_id=0, x=10, y=16, options=quick_options(0))) == Goal(
         "navigate", {"map": "ROUTE_1", "milestone": "get_starter"})
     m = milestone("beat_brock")
     assert strategy.target_level(state(), m) == 14

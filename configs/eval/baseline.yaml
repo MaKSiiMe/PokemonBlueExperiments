@@ -4,9 +4,11 @@
 # Pokémon) et attend un nombre de frames tiré de sa graine avant de jouer : le
 # générateur aléatoire du jeu avance à chaque frame, rencontres et dégâts diffèrent.
 
-runs: 8
+runs: 9
 first_seed: 0
 workers: 4            # instances PyBoy en parallèle (≤ 12 sur la machine cible)
+
+starters: [BULBASAUR, CHARMANDER, SQUIRTLE]   # à tour de rôle : autant de parties pour chacun
 
 run:
   rom: ROMs/PokemonBlue.gb

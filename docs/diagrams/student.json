@@ -1,0 +1,149 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "From the scripted teacher to one learned model",
+    "locale": "en",
+    "output": "student.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "teach",
+      "label": "Teacher"
+    },
+    {
+      "id": "data",
+      "label": "Dataset"
+    },
+    {
+      "id": "stud",
+      "label": "Student"
+    }
+  ],
+  "mainPath": [
+    "play",
+    "record",
+    "imitate",
+    "alone",
+    "score"
+  ],
+  "nodes": [
+    {
+      "id": "play",
+      "lane": "teach",
+      "type": "backend",
+      "icon": "brain",
+      "label": "Scripted teacher",
+      "sublabel": "Plays full games"
+    },
+    {
+      "id": "label",
+      "lane": "teach",
+      "type": "backend",
+      "icon": "edit",
+      "label": "Teacher labels",
+      "sublabel": "Its button, every step"
+    },
+    {
+      "id": "record",
+      "lane": "data",
+      "type": "database",
+      "label": "Recorded games",
+      "sublabel": "Observation + button"
+    },
+    {
+      "id": "imitate",
+      "lane": "stud",
+      "type": "frontend",
+      "icon": "ai",
+      "label": "Imitation",
+      "sublabel": "1.4 M parameters"
+    },
+    {
+      "id": "alone",
+      "lane": "stud",
+      "type": "frontend",
+      "icon": "start",
+      "label": "Plays alone",
+      "sublabel": "Unseen seeds"
+    },
+    {
+      "id": "score",
+      "lane": "stud",
+      "type": "backend",
+      "icon": "success",
+      "label": "Milestones",
+      "sublabel": "57/64 reach badge 3"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "play",
+      "to": "record",
+      "label": "successful games",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e2",
+      "from": "record",
+      "to": "imitate",
+      "label": "train",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e3",
+      "from": "imitate",
+      "to": "alone",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e4",
+      "from": "alone",
+      "to": "score",
+      "label": "evaluate",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e5",
+      "from": "alone",
+      "to": "label",
+      "label": "DAgger games",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "e6",
+      "from": "label",
+      "to": "record",
+      "label": "corrected",
+      "variant": "dashed",
+      "role": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "No script inside the student",
+      "items": [
+        "It never sees the teacher's goal or path.",
+        "It picks one of 9 actions from the screen and the game state."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "DAgger loop",
+      "items": [
+        "The student plays, the teacher says what it would press.",
+        "This covers the situations the student gets itself into."
+      ]
+    }
+  ]
+}
