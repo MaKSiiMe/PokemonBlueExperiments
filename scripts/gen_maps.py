@@ -29,6 +29,7 @@ from pokeblue.knowledge.pokered.asm import AsmConstants, AsmError, logical_lines
 from pokeblue.knowledge.pokered.source import POKERED_COMMIT, fetch_pokered, load_constants
 
 OUT = ROOT / "src" / "pokeblue" / "knowledge" / "data"
+VERSION = "_BLUE"         # la ROM jouée : les Pokémon sauvages diffèrent de Rouge
 BLOCK_TILES = 4          # un bloc = 4×4 tuiles = 2×2 cases
 SQUARE_TILES = 2
 
@@ -297,13 +298,34 @@ def _toggles(root: Path, consts: AsmConstants, object_index: dict[tuple[str, str
     return entries
 
 
+def _fly_squares(root: Path) -> dict[str, list[int]]:
+    """Ville → case où l'on atterrit avec Vol (data/maps/special_warps.asm)."""
+    return {args[0]: [int(args[1]), int(args[2])]
+            for line in logical_lines(root / "data/maps/special_warps.asm")
+            if (m := re.match(r"^\.\w+:\s*(fly_warp .*)$", line)) and (args := macro_args(m.group(1), "fly_warp"))}
+
+
+def _bike_tilesets(root: Path) -> list[str]:
+    return [line.split()[1] for line in logical_lines(root / "data/tilesets/bike_riding_tilesets.asm")
+            if line.startswith("db ") and line.split()[1] != "-1"]
+
+
 def _wild(root: Path, consts: AsmConstants, map_names: dict[int, str]) -> dict[str, dict]:
     pointers = [args[0] for line in logical_lines(root / "data/wild/grass_water.asm")
                 if (args := macro_args(line, "dw")) is not None]
     tables: dict[str, dict] = {}
     for path in sorted((root / "data/wild/maps").glob("*.asm")):
         label, table, section = None, None, None
+        version = None                       # bloc IF DEF(_RED) / IF DEF(_BLUE) en cours
         for line in logical_lines(path):
+            if m := re.match(r"IF DEF\((\w+)\)", line):
+                version = m.group(1)
+                continue
+            if line == "ENDC":
+                version = None
+                continue
+            if version not in (None, VERSION):
+                continue
             if re.fullmatch(r"\w+:", line):
                 label = line[:-1]
                 table = tables[label] = {"grass_rate": 0, "grass": [], "water_rate": 0, "water": []}
@@ -525,7 +547,9 @@ def render(root: Path) -> dict[str, str]:
     files["tilesets.json"] = json.dumps({
         "source_commit": POKERED_COMMIT,
         "tilesets": tilesets,
-        "rules": _movement_rules(root, consts, tileset_by_id),
+        "rules": {**_movement_rules(root, consts, tileset_by_id), "fly_squares": _fly_squares(root),
+                  "bike": {"tilesets": _bike_tilesets(root), "maps": ["ROUTE_23", "INDIGO_PLATEAU"],
+                           "source": "home/overworld.asm IsBikeRidingAllowed"}},
         "toggles": toggles,
     }, ensure_ascii=False, indent=1) + "\n"
     return files

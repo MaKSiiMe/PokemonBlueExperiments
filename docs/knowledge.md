@@ -20,8 +20,8 @@ trainer_team("BROCK", 1)                      # Racaillou N12, Onix N14 (avec Pa
 | :--- | :--- | :--- |
 | `state/ram_symbols.py` | `scripts/gen_ram_symbols.py` | adresses RAM, registres, structures |
 | `knowledge/gen1_data/tables.py` | `scripts/gen_gen1_data.py` | types, attaques, espèces, évolutions, attaques apprises, dresseurs et équipes, objets, événements, charmap, palettes |
-| `knowledge/data/maps/*.json` | `scripts/gen_maps.py` | 222 cartes : blocs et tuile de chaque case, connexions, warps, panneaux, objets (avec l'inventaire des vendeurs, `data/items/marts.asm`), objets activables, rencontres sauvages, n° d'arène. Chaque carte prend le header que `MapHeaderPointers` associe à son identifiant |
-| `knowledge/data/tilesets.json` | `scripts/gen_maps.py` | tuiles praticables, contenu des blocs, règles de déplacement |
+| `knowledge/data/maps/*.json` | `scripts/gen_maps.py` | 222 cartes : blocs et tuile de chaque case, connexions, warps, panneaux, objets (avec l'inventaire des vendeurs, `data/items/marts.asm`), objets activables, rencontres sauvages (version Bleue seulement), n° d'arène. Chaque carte prend le header que `MapHeaderPointers` associe à son identifiant |
+| `knowledge/data/tilesets.json` | `scripts/gen_maps.py` | tuiles praticables, contenu des blocs, règles de déplacement, cartes où le vélo est permis, cases d'atterrissage de Vol |
 
 Pour tout régénérer : `pokeblue build-knowledge`. Pour vérifier que les fichiers
 versionnés sont à jour : `pokeblue build-knowledge --check`, que les tests lancent aussi.
