@@ -21,6 +21,7 @@ from pokeblue.orchestrator.strategy import (
     helper_species,
     outmatched,
     sellable,
+    short_of_pp,
 )
 from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import BattleSkill
@@ -401,3 +402,13 @@ def test_gives_up_on_a_trainer_it_cannot_get_closer_to():
                  party=[dataclasses.replace(mon("VENUSAUR", level=38), exp=exp)])
     asked = [strategy.trainer_to_fight(here, 41) for _ in range(SEEK_TRIES + 2)]
     assert asked[0] == asked[SEEK_TRIES] and asked[-1] != asked[0]
+
+
+def test_the_move_that_matters_needs_pp_before_a_leader():
+    """Pierre : arrivé sans PP de Flammèche, Reptincel griffait un Onix à 2 PV par coup."""
+    def short(ember: int, scratch: int = 30) -> bool:
+        lead = mon("CHARMELEON", level=18, moves=("SCRATCH", "EMBER"), pp=(scratch, ember, 0, 0), attack=32, special=32)
+        return short_of_pp(state(party=[lead]), milestone("beat_brock"))
+
+    assert short(0) and short(4)
+    assert not short(25) and not short(25, scratch=0)

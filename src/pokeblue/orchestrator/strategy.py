@@ -44,6 +44,7 @@ from pokeblue.knowledge.gen1_data import (
     MOVES,
     SPECIES,
     is_damaging,
+    is_special_type,
     type_multiplier,
 )
 from pokeblue.knowledge.maps import load_map, map_names
@@ -171,6 +172,26 @@ def strong_pp(mon) -> int:
     return sum(pp for v, pp in damaging if v >= best / 2)
 
 
+def short_of_pp(state: GameState, m: Milestone) -> bool:
+    """L'attaque qui compte contre ce dresseur est presque épuisée. Salamèche arrivait devant
+    Pierre sans Flammèche : Griffe, elle, avait encore ses PP mais ôte 2 PV à un Onix."""
+    team = m.trainer_team(rival_starter_name(state))
+    if not team:
+        return False
+    foe = SPECIES[max(team, key=lambda mon: mon.level).species]
+    for mon in fighters(state):
+        damage = {}
+        for i, move in enumerate(mon.moves):
+            if move and is_damaging(move):
+                stats = (mon.special, foe.special) if is_special_type(MOVES[move].type) else (mon.attack, foe.defense)
+                damage[i] = move_power(move, mon) * type_multiplier(MOVES[move].type, foe.types) * stats[0] / stats[1]
+        useful = [i for i, v in damage.items() if v and v >= max(damage.values()) / 2]
+        full = sum(MOVES[mon.moves[i]].pp for i in useful)
+        if sum(mon.pp[i] for i in useful) < min(BOSS_PP, full / 2):
+            return True
+    return False
+
+
 FIGHTER_GAP = 20                     # niveaux d'écart avec le meilleur
 FIGHTER_BASE = 400                   # total des statistiques de base (Roucool 251, Électhor 580)
 HELPER_MOVES = (FIELD_MOVES[Ability.CUT], FLY)
@@ -184,6 +205,7 @@ TMS = {"TM_THUNDERBOLT": ("ZAPDOS",), "TM_MEGA_PUNCH": CHARMANDER_LINE + SQUIRTL
        "TM_BUBBLEBEAM": SQUIRTLE_LINE, "TM_BLIZZARD": SQUIRTLE_LINE, "TM_EARTHQUAKE": ("CHARIZARD", "BLASTOISE")}
 CANDY = "RARE_CANDY"                 # gardé pour la Ligue, où un niveau coûte le plus de combats
 OUTMATCHED_UNTIL = 40                # au-delà, un niveau coûte plus cher qu'une défaite
+BOSS_PP = 10                         # PP utiles voulus avant un combat de jalon
 MIN_STRONG_PP = 3                    # en dessous, retour au Centre
 # Coût d'un entraînement, en actions (mesuré avec les options rapides)
 FIGHT_ACTIONS = 35                   # un combat sauvage
@@ -346,7 +368,8 @@ class Strategy:
             return self._league_medicine(state) or self.milestone_goal(state, m)
         if needs_heal(state, self.config.heal_below) and self._center_reachable(state):
             return Goal("heal")
-        if m.trainer_class and needs_heal(state, self.config.boss_heal_below) and self._center_near(state):
+        if m.trainer_class and (needs_heal(state, self.config.boss_heal_below) or short_of_pp(state, m)) \
+                and self._center_near(state):
             return Goal("heal")
         teach = hm_to_teach(state) or tm_to_teach(state)
         if teach:
