@@ -12,6 +12,7 @@
 #   recommended_level : niveau conseillé ; si absent et qu'un dresseur est ciblé,
 #                     c'est le niveau maximal de son équipe ; sinon hérité du jalon
 #                     précédent
+#   cost            : argent nécessaire (achat) ; sans lui, on passe au jalon ouvert suivant
 #   optional        : jalon utile mais non bloquant
 #   approach        : comment déclencher l'action (baseline scriptée, Phase 3) :
 #                     map (défaut : carte cible), squares (cases de déclenchement d'un
@@ -123,7 +124,7 @@ milestones:
   - id: get_hm01_cut
     description: Recevoir la CS01 Coupe du capitaine de l'Océane
     requires: {milestones: [get_ss_ticket]}
-    target: {map: SS_ANNE_CAPTAINS_ROOM}
+    target: {map: SS_ANNE_CAPTAINS_ROOM, trainer: {class: RIVAL2, rival_base: 1}}   # rival en chemin
     completes_when: {events: [EVENT_GOT_HM01]}
     steps:
       # Après une défaite, le rival reste affiché devant la porte du capitaine : on
@@ -131,6 +132,13 @@ milestones:
       - done_when: {objects_hidden: [TOGGLE_SS_ANNE_2F_RIVAL]}
         approach: {map: SS_ANNE_2F, squares: [[36, 8], [37, 8]]}
       - approach: {object: SSANNECAPTAINSROOM_CAPTAIN, interact: true}
+
+  - id: get_bike_voucher
+    description: Bon pour le vélo au Fan Club Pokémon
+    requires: {milestones: [get_hm01_cut]}
+    target: {map: POKEMON_FAN_CLUB}
+    completes_when: {events: [EVENT_GOT_BIKE_VOUCHER]}
+    approach: {object: POKEMONFANCLUB_CHAIRMAN, interact: true}
 
   - id: beat_lt_surge
     description: "Battre le Major Bob (Badge Foudre) — arbre à couper devant l'arène"
@@ -142,19 +150,12 @@ milestones:
       - done_when: {events: [EVENT_2ND_LOCK_OPENED]}
         approach: {skill: trash_cans}
 
-  - id: get_bike_voucher
-    description: Bon pour le vélo au Fan Club Pokémon
-    optional: true
-    requires: {milestones: [get_ss_ticket]}
-    target: {map: POKEMON_FAN_CLUB}
-    completes_when: {events: [EVENT_GOT_BIKE_VOUCHER]}
-
   - id: get_bicycle
-    description: Échanger le bon contre un vélo (Piste Cyclable)
-    optional: true
-    requires: {milestones: [get_bike_voucher]}
+    description: Échanger le bon contre un vélo à Azuria, sur la route de la Grotte
+    requires: {milestones: [get_bike_voucher, beat_lt_surge]}
     target: {map: BIKE_SHOP}
     completes_when: {events: [EVENT_GOT_BICYCLE]}
+    approach: {object: BIKESHOP_CLERK, interact: true}
 
   - id: get_hm05_flash
     description: CS05 Flash de l'assistant du Prof. Chen (10 espèces capturées)
@@ -177,6 +178,13 @@ milestones:
     target: {map: CELADON_GYM, trainer: {class: ERIKA, party: 1}}
     completes_when: {events: [EVENT_BEAT_ERIKA], badges: [RAINBOWBADGE]}
 
+  - id: get_hm02_fly
+    description: CS02 Vol dans la maison cachée de la Route 16, derrière un arbre à couper
+    requires: {milestones: [beat_lt_surge], abilities: [CUT]}
+    target: {map: ROUTE_16_FLY_HOUSE}
+    completes_when: {events: [EVENT_GOT_HM02]}
+    approach: {object: ROUTE16FLYHOUSE_BRUNETTE_GIRL, interact: true}
+
   - id: get_drink
     description: Acheter une boisson au distributeur du toit du Centre Commercial
     requires: {milestones: [beat_lt_surge]}
@@ -189,6 +197,7 @@ milestones:
     # bg_event 10, 1 (distributeur) : on lui fait face depuis la case du dessous ;
     # menu DrinkText (engine/events/vending_machine.asm), Eau Fraîche à ¥200.
     approach: {squares: [[10, 2]], face: up, interact: true, choose: FRESH WATER}
+    cost: 200                                # data/items/vending_prices.asm
 
   - id: find_rocket_hideout
     description: Trouver l'interrupteur derrière l'affiche du Casino

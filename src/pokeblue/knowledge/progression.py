@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -33,6 +34,7 @@ class Milestone:
     requires_abilities: Ability = Ability.NONE
     requires: dict = field(default_factory=dict)  # objets / badges exigés
     recommended_level: int | None = None
+    cost: int = 0                                # argent à avoir pour l'accomplir
     optional: bool = False
     approach: dict | None = None                 # voir l'en-tête de progression.yaml
     steps: tuple[dict, ...] = ()
@@ -74,7 +76,7 @@ def milestones() -> tuple[Milestone, ...]:
             rival_base=trainer.get("rival_base"), completes_when=tuple(conditions),
             requires_milestones=tuple(requires.pop("milestones", [])),
             requires_abilities=abilities, requires=requires,
-            recommended_level=m.get("recommended_level"), optional=m.get("optional", False),
+            recommended_level=m.get("recommended_level"), cost=m.get("cost", 0), optional=m.get("optional", False),
             approach=m.get("approach"), steps=tuple(m.get("steps", ())),
         ))
     return tuple(out)
@@ -105,6 +107,11 @@ def completed(progress: Progress) -> tuple[Milestone, ...]:
 def next_milestone(state_or_progress, include_optional: bool = False) -> Milestone | None:
     """Premier jalon non accompli (dans l'ordre du fichier) dont les jalons préalables
     sont accomplis ; None une fois le Champion battu."""
+    return next(open_milestones(state_or_progress, include_optional), None)
+
+
+def open_milestones(state_or_progress, include_optional: bool = False) -> Iterator[Milestone]:
+    """Jalons non accomplis dont les jalons préalables le sont, dans l'ordre du fichier."""
     progress = (state_or_progress if isinstance(state_or_progress, Progress)
                 else Progress.from_state(state_or_progress))
     done = {m.id for m in completed(progress)}
@@ -112,8 +119,7 @@ def next_milestone(state_or_progress, include_optional: bool = False) -> Milesto
         if m.id in done or (m.optional and not include_optional):
             continue
         if all(req in done for req in m.requires_milestones):
-            return m
-    return None
+            yield m
 
 
 def missing_requirements(m: Milestone, progress: Progress) -> list[str]:

@@ -34,16 +34,18 @@ courant est infranchissable tant que les rochers ne l'ont pas arrêté.
 
 from __future__ import annotations
 
+import heapq
 from collections import deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from enum import IntFlag
 from functools import cache
+from itertools import count
 from pathlib import Path
 
 import yaml
 
-from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAPS, MOVE_IDS, TOGGLE_IDS
+from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAP_IDS, MAPS, MOVE_IDS, TOGGLE_IDS
 from pokeblue.knowledge.maps import LAST_MAP, MapData, load_map, map_names, world_rules
 from pokeblue.knowledge.puzzles import puzzle
 from pokeblue.state import ram_symbols as sym
@@ -77,6 +79,8 @@ FIELD_MOVES = {
     Ability.SURF: ("SURF", "SOULBADGE"),
     Ability.STRENGTH: ("STRENGTH", "RAINBOWBADGE"),
 }
+# Vol ne change pas les cases accessibles : il raccourcit le trajet (NavigationSkill).
+FLY = ("FLY", "THUNDERBADGE")
 
 
 # Hors de ses salles, la Ligue est à refaire depuis le début : ses événements sont remis à
@@ -184,6 +188,21 @@ def holes() -> dict[str, dict[tuple[int, int], Square]]:
     for hole in yaml.safe_load((KNOWLEDGE_DIR / "holes.yaml").read_text(encoding="utf-8"))["holes"]:
         out.setdefault(hole["map"], {})[tuple(hole["square"])] = Square(*hole["to"])
     return out
+
+
+def can_fly(state) -> bool:
+    return state.has_badge(_badge_bit(FLY[1])) and any(MOVE_IDS[FLY[0]] in mon.moves for mon in state.party)
+
+
+def fly_towns(state) -> dict[Square, str]:
+    """Case d'atterrissage → ville déjà visitée (wTownVisitedFlag : bit = n° de la carte)."""
+    return {Square(name, x, y): name for name, (x, y) in world_rules()["rules"]["fly_squares"].items()
+            if state.towns_visited >> MAP_IDS[name] & 1}
+
+
+def bike_allowed(name: str) -> bool:
+    rule = world_rules()["rules"]["bike"]
+    return name in rule["maps"] or load_map(name).tileset in rule["tilesets"]
 
 
 def gate_squares(gate: dict) -> list[tuple[int, int]]:
@@ -373,6 +392,9 @@ class Navigator:
     def _is_water(self, ts: str, tile: int) -> bool:
         return tile in self._water.get(ts, ())
 
+    def is_water(self, sq: Square) -> bool:
+        return self._is_water(self.grid(sq.map).data.tileset, self.grid(sq.map).tile(sq.x, sq.y))
+
     def enterable(self, grid: MapGrid, x: int, y: int) -> bool:
         """Case où l'on peut se trouver (à pied ou en surfant)."""
         if (x, y) in grid.blocked:
@@ -533,6 +555,18 @@ class Navigator:
             squares += [Square(name, x, y) for x, y in edge if self.enterable(grid, x, y)]
         return squares
 
+    def encounter_rate(self, sq: Square) -> int:
+        """Chances sur 256 d'y rencontrer un Pokémon sauvage à chaque pas (TryDoWildEncounter)."""
+        data = self.grid(sq.map).data
+        if data.wild is None:
+            return 0
+        tile = self.grid(sq.map).tile(sq.x, sq.y)
+        if self._is_water(data.tileset, tile):
+            return data.wild.water_rate
+        grass = tile == world_rules()["tilesets"][data.tileset]["grass_tile"]
+        indoor = data.tileset not in (*OUTSIDE_TILESETS, "FOREST")
+        return data.wild.grass_rate if grass or indoor else 0
+
     def reach(self, start: Square, goal) -> tuple[Path | None, Square | None]:
         """Chemin de `start` vers `goal`. S'il faut d'abord inverser les barrières du Manoir,
         le chemin s'arrête au premier interrupteur, renvoyé en second."""
@@ -565,6 +599,23 @@ class Navigator:
                     parents[nxt] = node
                     queue.append(nxt)
         return None, None
+
+    def distances(self, starts: dict[Square, int]) -> dict[Square, int]:
+        """Nombre de cases jusqu'à chaque case accessible, sans passer de porte à ouvrir.
+        `starts` : cases de départ et leur coût initial (ville atteinte en Vol…)."""
+        best = dict(starts)
+        order = count()                  # départage les coûts égaux : les cases ne se comparent pas
+        heap = [(cost, next(order), sq) for sq, cost in starts.items()]
+        heapq.heapify(heap)
+        while heap:
+            cost, _, sq = heapq.heappop(heap)
+            if cost > best[sq]:
+                continue
+            for nxt in self.neighbors(sq):
+                if cost + 1 < best.get(nxt, 1 << 30) and (nxt.x, nxt.y) not in self.grid(nxt.map).doors:
+                    best[nxt] = cost + 1
+                    heapq.heappush(heap, (cost + 1, next(order), nxt))
+        return best
 
     def push_plan(self, player: Square, boulder: tuple[int, int],
                   target: tuple[int, int]) -> dict[tuple, str] | None:
