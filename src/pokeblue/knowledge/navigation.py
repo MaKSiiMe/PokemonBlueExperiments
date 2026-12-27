@@ -64,6 +64,7 @@ EDGE_OF = {"north": "up", "south": "down", "west": "left", "east": "right"}
 OUTSIDE_TILESETS = ("OVERWORLD", "PLATEAU")          # CheckIfInOutsideMap
 # Piste Cyclable : on n'y descend pas de vélo, donc pas de Surf (IsSurfingAllowed)
 CYCLING_ROAD = ("ROUTE_16", "ROUTE_17", "ROUTE_18")
+SLOPE = "ROUTE_17"                 # sans touche pressée, le vélo y redescend (home/overworld.asm)
 # Eau entraînée par le courant jusqu'à ce que deux rochers soient tombés dans les trous
 # (scripts/SeafoamIslandsB3F.asm, SeafoamIslandsB4F.asm).
 CURRENTS = {
@@ -466,9 +467,11 @@ class Navigator:
         on_water = self._is_water(ts, here)
         for name, (dx, dy) in DIRECTIONS.items():
             nx, ny = sq.x + dx, sq.y + dy
+            if name == "up" and sq.map == SLOPE:
+                continue
             if not data.in_bounds(nx, ny):
                 target = self._across_connection(data, sq, name)
-                if target is not None:
+                if target is not None and not (name == "up" and target.map == SLOPE):
                     yield target
                 continue
             there = grid.tile(nx, ny)

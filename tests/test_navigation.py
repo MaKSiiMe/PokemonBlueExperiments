@@ -190,9 +190,11 @@ def test_spinners_and_immediate_warps():
     assert any(sq.map == "ROCKET_HIDEOUT_B4F" for sq in around)
 
 
-def test_no_surfing_on_the_cycling_road():
-    """Il redemandait Surf sans fin, à vélo devant l'eau de la Route 18."""
-    road = path("ROUTE_18", "ROUTE_17", start=(23, 8))
-    assert road is not None
+def test_the_cycling_road_is_only_ridden_down():
+    """Quatre fois 1 500 actions à vouloir la remonter : entre deux touches, le vélo redescend."""
     nav = Navigator(EVERYTHING)
-    assert not any(nav.is_water(sq) for sq in road.squares)
+    down = nav.search([Square("ROUTE_16", 10, 10)], lambda sq: sq.map == "ROUTE_18")
+    assert down is not None and "ROUTE_17" in down.maps
+    assert not any(nav.is_water(sq) for sq in down.squares)
+    assert all(sq.map != "ROUTE_17" for sq in nav.neighbors(Square("ROUTE_18", 10, 0)))
+    assert Square("ROUTE_17", 10, 100) not in nav.neighbors(Square("ROUTE_17", 10, 101))
