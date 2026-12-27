@@ -27,7 +27,13 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from pokeblue.knowledge.experience import exp_for_level, wild_danger, wild_exp, wild_share
+from pokeblue.knowledge.experience import (
+    exp_for_level,
+    trainer_exp,
+    wild_danger,
+    wild_exp,
+    wild_share,
+)
 from pokeblue.knowledge.gen1_data import (
     EVENT_IDS,
     ITEM_IDS,
@@ -48,9 +54,11 @@ from pokeblue.knowledge.navigation import (
     Ability,
     Navigator,
     Progress,
+    RoadTrainer,
     Square,
     can_fly,
     fly_towns,
+    road_trainers,
 )
 from pokeblue.knowledge.progression import (
     Milestone,
@@ -59,6 +67,7 @@ from pokeblue.knowledge.progression import (
     required_level,
     rival_starter_name,
 )
+from pokeblue.knowledge.trainers import trainer_team
 from pokeblue.skills.base import Goal
 from pokeblue.skills.battle import HEALING_ITEMS, healing_item
 from pokeblue.skills.field import cave_squares, grass_squares, nurse_squares
@@ -75,6 +84,7 @@ class StrategyConfig:
     train_margin: int = 0            # niveaux au-delà du niveau conseillé
     outmatched_margin: int = 5       # niveaux de plus contre un adversaire avantagé par son type
     defeat_margin: int = 2           # niveaux de plus après chaque défaite devant un jalon…
+    seek_trainers: bool = True       # s'entraîner contre un dresseur s'il rapporte plus que l'herbe
     max_defeat_margin: int = 10      # … au plus (hors Ligue, où l'on retente)
     boss_heal_below: float = 0.9     # près d'un Centre, avant un combat de jalon
     boss_center_distance: int = 60   # cases jusqu'au Centre pour y passer avant ce combat
@@ -177,6 +187,7 @@ OUTMATCHED_UNTIL = 40                # au-delà, un niveau coûte plus cher qu'u
 MIN_STRONG_PP = 3                    # en dessous, retour au Centre
 # Coût d'un entraînement, en actions (mesuré avec les options rapides)
 FIGHT_ACTIONS = 35                   # un combat sauvage
+TRAINER_ACTIONS, ENEMY_ACTIONS = 60, 45     # un dresseur : dialogues, puis chaque Pokémon
 FIGHTS_PER_HEAL = 8                  # combats entre deux passages au Centre, à types neutres
 CATCH_TRIES = 3                      # rencontres de l'espèce avant une capture réussie
 FAR = 300                            # Centre inaccessible à pied (Vol, défaite)
@@ -277,7 +288,10 @@ class Strategy:
         self.config = config or StrategyConfig()
         self.defeats: Counter[str] = Counter()          # jalon → combats de dresseur perdus
         self._reach: dict[tuple, bool] = {}             # objets facultatifs encore accessibles
-        self._training: tuple[tuple, str | None] | None = None
+        self._training: tuple[tuple, str | None, float] | None = None
+        self._rival: RoadTrainer | None = None          # dresseur recherché pour son expérience
+        self._rival_key: tuple | None = None
+        self._silent: set[int] = set()                  # dresseurs qui ne réagissent pas
 
     def defeated(self, state: GameState) -> None:
         m = self.milestone(state)
@@ -346,6 +360,10 @@ class Strategy:
             if m.target_map in LEAGUE_ROOMS and state.item_count(ITEM_IDS[CANDY]):
                 lead = max(range(len(state.party)), key=lambda i: state.party[i].level)
                 return Goal("medicine", {"item": CANDY, "party_index": lead})
+            trainer = self.trainer_to_fight(state, level) if self.config.seek_trainers else None
+            if trainer:
+                return Goal("navigate", {"map": trainer.map, "milestone": m.id,
+                                         "squares": sorted((sq.x, sq.y) for sq in trainer.squares)})
             grass_map = self.training_map(state, until=level)
             if grass_map:
                 return Goal("train", {"map": grass_map, "until_level": level,
@@ -473,10 +491,45 @@ class Strategy:
         level = max_level(state)
         key = (level, until, species and tuple(sorted(species)), state.last_blackout_map)
         if self._training is None or self._training[0] != key:
-            self._training = (key, self._best_training_map(state, species, until or level + 1))
+            self._training = (key, *self._best_training_map(state, species, until or level + 1))
         return self._training[1]
 
-    def _best_training_map(self, state: GameState, species: set[str] | None, until: int) -> str | None:
+    def trainer_to_fight(self, state: GameState, until: int) -> RoadTrainer | None:
+        """Dresseur de bord de route, moins fort que nous, qui rapproche du niveau `until` plus
+        vite que l'herbe (expérience par action, trajet compris). Gardé jusqu'à sa défaite."""
+        here, level = Square(_here(state), state.x, state.y), max_level(state)
+        if self._rival is not None:
+            event, squares = self._rival.event, self._rival.squares
+            if here in squares and not state.flag(event):
+                self._silent.add(event)              # il aurait dû nous voir : ne pas insister
+            elif not state.flag(event) and self._rival_key == (level, until, state.last_blackout_map):
+                return self._rival
+        self._rival, self._rival_key = None, (level, until, state.last_blackout_map)
+        missing = self._missing_exp(state, until)
+        grass = self._training[2] if self.training_map(state, until=until) else None
+        nav = Navigator.from_state(state)
+        away = nav.distances({**(dict.fromkeys(fly_towns(state), FLY_COST) if can_fly(state) else {}), here: 0})
+        best = grass / missing if grass else float("inf")
+        for trainer in road_trainers():
+            team = trainer_team(*trainer.object.trainer)
+            distance = min((away[sq] for sq in trainer.squares if sq in away), default=None)
+            if distance is None or state.flag(trainer.event) or trainer.event in self._silent \
+                    or max(mon.level for mon in team) >= level or nav.hidden(trainer.map, trainer.object):
+                continue
+            fight = TRAINER_ACTIONS + ENEMY_ACTIONS * len(team)
+            rate = (distance + fight) / min(trainer_exp(team), missing)
+            if rate < best:
+                best, self._rival = rate, trainer
+        return self._rival
+
+    @staticmethod
+    def _missing_exp(state: GameState, until: int) -> int:
+        lead = max(state.party, key=lambda mon: mon.level)
+        return max(1, exp_for_level(SPECIES[lead.species].growth_rate, until) - lead.exp)
+
+    def _best_training_map(self, state: GameState, species: set[str] | None,
+                           until: int) -> tuple[str | None, float]:
+        """La carte, et le coût estimé de l'entraînement en actions."""
         tame = [name for name in map_names() if (wild := load_map(name).wild) and wild.grass_rate
                 and not name.startswith("SAFARI_ZONE")          # on n'y combat pas
                 and max(lv for lv, _ in wild.grass) <= max_level(state) + 2
@@ -487,7 +540,7 @@ class Strategy:
         away = nav.distances({**flights, start: 0})
         nurse = nav.distances(dict.fromkeys(nurse_squares(state, nav), 0))
         lead = max(state.party, key=lambda mon: mon.level)
-        missing = max(1, exp_for_level(SPECIES[lead.species].growth_rate, until) - lead.exp)
+        missing = self._missing_exp(state, until)
         best = None
         for name in tame:
             squares = [Square(name, *sq) for sq in grass_squares(name) or cave_squares(state, name)]
@@ -500,10 +553,10 @@ class Strategy:
             cost = min(away[sq] for sq in reached) + fights * fight
             best = min(best or (cost, name), (cost, name))
         if best:
-            return best[1]
+            return best[1], best[0]
         # Rien d'accessible sans ouvrir une porte : au Manoir, passer d'abord par l'interrupteur.
         grass = {Square(name, *sq) for name in tame for sq in grass_squares(name)}
-        return start.map if nav.reach(start, grass.__contains__)[1] is not None else None
+        return (start.map if nav.reach(start, grass.__contains__)[1] is not None else None), FAR
 
     @staticmethod
     def _nearest(state: GameState, predicate, distance: int | None = None) -> Square | None:

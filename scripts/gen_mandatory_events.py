@@ -28,7 +28,7 @@ from pathlib import Path
 import yaml
 
 from pokeblue.knowledge.gen1_data import EVENT_IDS, EVENTS, ITEM_IDS, MAPS, TOGGLE_IDS
-from pokeblue.knowledge.maps import load_map, map_names
+from pokeblue.knowledge.maps import MapObject, load_map, map_names
 from pokeblue.knowledge.navigation import DIRECTIONS, Navigator, Square, block_events
 from pokeblue.knowledge.puzzles import puzzle
 
@@ -132,9 +132,9 @@ AUTOMATIC = {
 
 # ── Dresseurs : événement, portée, position ──────────────────────────────────
 
-def trainer_zones() -> dict[str, tuple[str, frozenset]]:
-    """Événement → (carte, cases où le dresseur attaque)."""
-    zones = {}
+def trainer_objects() -> dict[str, tuple[str, MapObject, int]]:
+    """Événement → (carte, dresseur, portée de son regard)."""
+    trainers = {}
     for name in map_names():
         data = load_map(name)
         script = POKERED / "scripts" / f"{data.label}.asm"
@@ -150,9 +150,17 @@ def trainer_zones() -> dict[str, tuple[str, frozenset]]:
             if obj.trainer is None or not header or header[1] not in headers:
                 continue
             event, sight = headers[header[1]]
-            dx, dy = DIRECTIONS.get(obj.range_or_direction.lower(), (0, 0))
-            zones[event] = (name, frozenset((obj.x + dx * i, obj.y + dy * i) for i in range(1, sight + 1))
-                            if (dx, dy) != (0, 0) else frozenset())
+            trainers[event] = (name, obj, sight)
+    return trainers
+
+
+def trainer_zones() -> dict[str, tuple[str, frozenset]]:
+    """Événement → (carte, cases où le dresseur attaque)."""
+    zones = {}
+    for event, (name, obj, sight) in trainer_objects().items():
+        dx, dy = DIRECTIONS.get(obj.range_or_direction.lower(), (0, 0))
+        zones[event] = (name, frozenset((obj.x + dx * i, obj.y + dy * i) for i in range(1, sight + 1))
+                        if (dx, dy) != (0, 0) else frozenset())
     return zones
 
 

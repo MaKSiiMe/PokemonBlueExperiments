@@ -11,6 +11,7 @@ from pokeblue.knowledge.gen1_data import ITEM_IDS, MAP_IDS, SPECIES, SPECIES_IDS
 from pokeblue.knowledge.maps import load_map
 from pokeblue.knowledge.navigation import bike_allowed, can_fly, fly_towns
 from pokeblue.knowledge.progression import milestone
+from pokeblue.knowledge.trainers import trainer_team
 from pokeblue.orchestrator.core import IDLE_LIMIT, Orchestrator
 from pokeblue.orchestrator.strategy import (
     Strategy,
@@ -301,6 +302,31 @@ def test_training_goes_where_the_level_comes_fastest():
     far = training("CHARIZARD", 53, "VIRIDIAN_CITY", 23, 26)
     assert wild_exp(far) > 5 * wild_exp("ROUTE_1")
     assert training("BULBASAUR", 6, "VIRIDIAN_CITY", 23, 26) in ("ROUTE_1", "ROUTE_2", "ROUTE_22")
+
+
+def rival_near(level: int, beaten=(), **kw):
+    exp = exp_for_level(SPECIES[SPECIES_IDS["VENUSAUR"]].growth_rate, level)
+    here = state(map_id=MAP_IDS["ROUTE_13"], x=51, y=10, event_flags=sum(1 << e for e in beaten),
+                 party=[dataclasses.replace(mon("VENUSAUR", level=level), exp=exp)], **kw)
+    return Strategy().trainer_to_fight(here, level + 3)
+
+
+def test_trains_against_road_trainers_weaker_than_the_team():
+    """Une Route 13 pleine de dresseurs de niveau 29 vaut mieux que son herbe."""
+    first = rival_near(38)
+    assert first is not None and first.map == "ROUTE_13"
+    second = rival_near(38, beaten=[first.event])
+    assert second is not None and second.event != first.event
+    weak = rival_near(20)
+    assert weak is None or max(m.level for m in trainer_team(*weak.object.trainer)) < 20
+
+
+def test_a_trainer_who_does_not_react_is_left_alone():
+    strategy, exp = Strategy(), exp_for_level(SPECIES[SPECIES_IDS["VENUSAUR"]].growth_rate, 38)
+    party = [dataclasses.replace(mon("VENUSAUR", level=38), exp=exp)]
+    first = strategy.trainer_to_fight(state(map_id=MAP_IDS["ROUTE_13"], x=51, y=10, party=party), 41)
+    seen = state(map_id=MAP_IDS[first.map], x=first.squares[0].x, y=first.squares[0].y, party=party)
+    assert strategy.trainer_to_fight(seen, 41) != first
 
 
 def test_never_trains_in_the_safari_zone_nor_against_stronger_types():
