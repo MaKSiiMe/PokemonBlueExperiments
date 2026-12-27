@@ -62,6 +62,8 @@ KNOWLEDGE_DIR = Path(__file__).parent
 DIRECTIONS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
 EDGE_OF = {"north": "up", "south": "down", "west": "left", "east": "right"}
 OUTSIDE_TILESETS = ("OVERWORLD", "PLATEAU")          # CheckIfInOutsideMap
+# Piste Cyclable : on n'y descend pas de vélo, donc pas de Surf (IsSurfingAllowed)
+CYCLING_ROAD = ("ROUTE_16", "ROUTE_17", "ROUTE_18")
 # Eau entraînée par le courant jusqu'à ce que deux rochers soient tombés dans les trous
 # (scripts/SeafoamIslandsB3F.asm, SeafoamIslandsB4F.asm).
 CURRENTS = {
@@ -442,7 +444,7 @@ class Navigator:
         if tile in self._passable[ts]:
             return True
         if self._is_water(ts, tile):
-            return bool(self.progress.abilities & Ability.SURF) and all(
+            return bool(self.progress.abilities & Ability.SURF) and grid.data.name not in CYCLING_ROAD and all(
                 self.progress.event(EVENT_IDS[e]) for e in CURRENTS.get(grid.data.name, ()))
         return tile in self._cut.get(ts, ()) and bool(self.progress.abilities & Ability.CUT)
 

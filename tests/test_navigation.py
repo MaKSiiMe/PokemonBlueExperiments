@@ -188,3 +188,11 @@ def test_spinners_and_immediate_warps():
     around = set(nav.neighbors(Square("ROCKET_HIDEOUT_B3F", 19, 19)))
     assert Square("ROCKET_HIDEOUT_B3F", 19, 18) not in around
     assert any(sq.map == "ROCKET_HIDEOUT_B4F" for sq in around)
+
+
+def test_no_surfing_on_the_cycling_road():
+    """Il redemandait Surf sans fin, à vélo devant l'eau de la Route 18."""
+    road = path("ROUTE_18", "ROUTE_17", start=(23, 8))
+    assert road is not None
+    nav = Navigator(EVERYTHING)
+    assert not any(nav.is_water(sq) for sq in road.squares)
