@@ -14,6 +14,7 @@ from pokeblue.knowledge.progression import milestone
 from pokeblue.knowledge.trainers import trainer_team
 from pokeblue.orchestrator.core import IDLE_LIMIT, Orchestrator
 from pokeblue.orchestrator.strategy import (
+    SEEK_TRIES,
     Strategy,
     fighters,
     helper_move,
@@ -392,3 +393,11 @@ def test_league_shopping_waits_for_the_level():
 
     assert shop(60) == "FULL_RESTORE"
     assert shop(45) is None
+
+
+def test_gives_up_on_a_trainer_it_cannot_get_closer_to():
+    strategy, exp = Strategy(), exp_for_level(SPECIES[SPECIES_IDS["VENUSAUR"]].growth_rate, 38)
+    here = state(map_id=MAP_IDS["ROUTE_13"], x=51, y=10,
+                 party=[dataclasses.replace(mon("VENUSAUR", level=38), exp=exp)])
+    asked = [strategy.trainer_to_fight(here, 41) for _ in range(SEEK_TRIES + 2)]
+    assert asked[0] == asked[SEEK_TRIES] and asked[-1] != asked[0]

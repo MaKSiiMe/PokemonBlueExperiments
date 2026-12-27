@@ -188,6 +188,7 @@ MIN_STRONG_PP = 3                    # en dessous, retour au Centre
 # Coût d'un entraînement, en actions (mesuré avec les options rapides)
 FIGHT_ACTIONS = 35                   # un combat sauvage
 TRAINER_ACTIONS, ENEMY_ACTIONS = 60, 45     # un dresseur : dialogues, puis chaque Pokémon
+SEEK_TRIES = 10                      # décisions sur la même case avant d'abandonner un dresseur
 FIGHTS_PER_HEAL = 8                  # combats entre deux passages au Centre, à types neutres
 CATCH_TRIES = 3                      # rencontres de l'espèce avant une capture réussie
 FAR = 300                            # Centre inaccessible à pied (Vol, défaite)
@@ -292,6 +293,7 @@ class Strategy:
         self._rival: RoadTrainer | None = None          # dresseur recherché pour son expérience
         self._rival_key: tuple | None = None
         self._silent: set[int] = set()                  # dresseurs qui ne réagissent pas
+        self._asked: Counter[tuple[int, Square]] = Counter()   # recherches depuis une même case
 
     def defeated(self, state: GameState) -> None:
         m = self.milestone(state)
@@ -503,7 +505,8 @@ class Strategy:
         here, level = Square(_here(state), state.x, state.y), max_level(state)
         if self._rival is not None:
             event, squares = self._rival.event, self._rival.squares
-            if here in squares and not state.flag(event):
+            self._asked[event, here] += 1
+            if (here in squares or self._asked[event, here] > SEEK_TRIES) and not state.flag(event):
                 self._silent.add(event)              # il aurait dû nous voir : ne pas insister
             elif not state.flag(event) and self._rival_key == (level, until, state.last_blackout_map):
                 return self._rival
