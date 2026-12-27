@@ -11,9 +11,9 @@ workers: 4            # instances PyBoy en parallèle (≤ 12 sur la machine cib
 run:
   rom: ROMs/PokemonBlue.gb
   start_state: states/PokemonBlue.gb.state
-  max_steps: 80000          # actions de 24 frames (~9 h de jeu)
+  max_steps: 200000         # actions de 24 frames (~22 h de jeu) : une partie complète en prend 70 000 à 110 000
   max_initial_wait: 600     # frames
-  stall_steps: 20000        # arrêt si aucun jalon nouveau pendant N actions
+  stall_steps: 40000        # arrêt si aucun jalon nouveau pendant N actions
 
 strategy:
   heal_below: 0.5
