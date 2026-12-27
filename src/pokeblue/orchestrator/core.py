@@ -44,6 +44,7 @@ from pokeblue.skills.puzzles import TrashCanMemory, TrashCanSkill
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 
+IDLE_LIMIT = 100                      # aucune attente légitime n'est aussi longue
 REPLAN_EVERY = 200
 MAX_SAME_FAILURES = 3      # échecs consécutifs d'un objectif avant une marche aléatoire
 STUCK_FAILURES = 12        # échecs consécutifs (tous objectifs) : run abandonné
@@ -108,6 +109,7 @@ class Orchestrator:
         self.sub: BaseSkill | None = None     # capacité de terrain demandée par la navigation
         self.battle = BattleSkill(self.battle_policy)
         self.in_battle = False
+        self.idle = 0                         # actions d'affilée sans bouton
         self.wiped = False                    # toute l'équipe K.O., défaite déjà comptée
         self.active: BaseSkill | None = None
         self.active_goal: Goal | None = None
@@ -127,6 +129,14 @@ class Orchestrator:
     # ── Boucle ────────────────────────────────────────────────────────────────
 
     def step(self, state: GameState) -> Button | None:
+        button = self._step(state)
+        self.idle = 0 if button else self.idle + 1
+        if self.idle >= IDLE_LIMIT and not self.finished:
+            self.idle = 0
+            return "b"                        # sans effet sur une scène, ferme un message oublié
+        return button
+
+    def _step(self, state: GameState) -> Button | None:
         self.steps += 1
         self.cans.update(state)
         mode = detect_mode(state)
@@ -140,8 +150,12 @@ class Orchestrator:
             self.in_battle = False
             self.decision_point = True
 
-        if mode is Mode.TRANSITION or not load_map(MAPS[state.map_id].name).in_bounds(state.x, state.y):
-            return None                       # changement de carte : coordonnées pas encore à jour
+        if mode is Mode.TRANSITION:
+            return None
+        if not load_map(MAPS[state.map_id].name).in_bounds(state.x, state.y):
+            # Changement de carte : coordonnées pas encore à jour. On attend, sauf si un message
+            # retient le jeu (Pokémon K.O. du poison pile sur la frontière).
+            return dialog_button(state)
         if self.sub is not None:
             return self._sub_step(state)
         if mode is Mode.OVERWORLD and not state.scripted and (

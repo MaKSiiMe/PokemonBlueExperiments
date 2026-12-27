@@ -11,7 +11,7 @@ from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAP_IDS, SPECIES, 
 from pokeblue.knowledge.maps import load_map
 from pokeblue.knowledge.navigation import bike_allowed, can_fly, fly_towns
 from pokeblue.knowledge.progression import milestone
-from pokeblue.orchestrator.core import Orchestrator
+from pokeblue.orchestrator.core import IDLE_LIMIT, Orchestrator
 from pokeblue.orchestrator.strategy import (
     Strategy,
     fighters,
@@ -344,3 +344,13 @@ def test_poison_flash_in_a_dark_cave_is_not_a_transition():
     cave = state(map_id=MAP_IDS["ROCK_TUNNEL_1F"], party=[mon()], map_pal_offset=dark, bgp=steady & 0b11111100)
     assert cave.bgp != steady and detect_mode(cave) is Mode.OVERWORLD
     assert detect_mode(dataclasses.replace(cave, bgp=0)) is Mode.TRANSITION
+
+
+def test_a_message_on_the_border_of_two_maps_is_closed():
+    """Carapuce mort du poison en changeant de route : 40 000 actions devant le message."""
+    border = dict(map_id=MAP_IDS["ROUTE_24"], x=14, y=load_map("ROUTE_24").square_height, party=[mon(hp=0)])
+    text = screen(*box(0, 12, ["", "WARTORTLE", "", "fainted!"], 18))
+    assert Orchestrator().step(state(tilemap=text, **border)) == "a"
+    orch = Orchestrator()
+    pressed = [orch.step(state(**border)) for _ in range(IDLE_LIMIT)]
+    assert pressed == [None] * (IDLE_LIMIT - 1) + ["b"]         # on attend, mais jamais sans fin
