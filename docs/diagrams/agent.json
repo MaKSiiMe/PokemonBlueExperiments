@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "How the scripted teacher picks a button",
+    "locale": "en",
+    "output": "agent.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "game",
+      "type": "external",
+      "icon": "terminal",
+      "label": "Pokémon Blue",
+      "sublabel": "PyBoy emulator"
+    },
+    {
+      "id": "state",
+      "type": "backend",
+      "icon": "eye",
+      "label": "GameState",
+      "sublabel": "RAM + screen tiles"
+    },
+    {
+      "id": "orch",
+      "type": "backend",
+      "icon": "brain",
+      "label": "Orchestrator",
+      "sublabel": "One step per action"
+    },
+    {
+      "id": "strategy",
+      "type": "backend",
+      "icon": "flag",
+      "label": "Strategy",
+      "sublabel": "Heal, buy, train, go"
+    },
+    {
+      "id": "knowledge",
+      "type": "database",
+      "label": "Knowledge",
+      "sublabel": "Maps, types, milestones"
+    },
+    {
+      "id": "nav",
+      "type": "frontend",
+      "icon": "globe",
+      "label": "Navigation",
+      "sublabel": "Walk, bike, Fly, Surf"
+    },
+    {
+      "id": "battle",
+      "type": "frontend",
+      "icon": "active",
+      "label": "Battle",
+      "sublabel": "Move, item, switch"
+    },
+    {
+      "id": "menus",
+      "type": "frontend",
+      "icon": "tool",
+      "label": "Menus",
+      "sublabel": "Shop, teach, heal"
+    }
+  ],
+  "connections": [
+    {
+      "id": "read",
+      "from": "game",
+      "to": "state",
+      "label": "Snapshot",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step",
+      "from": "state",
+      "to": "orch",
+      "label": "State + mode",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ask",
+      "from": "orch",
+      "to": "strategy",
+      "label": "Next goal?"
+    },
+    {
+      "id": "facts",
+      "from": "knowledge",
+      "to": "strategy",
+      "label": "Milestones"
+    },
+    {
+      "id": "graph",
+      "from": "knowledge",
+      "to": "nav",
+      "label": "Map graph"
+    },
+    {
+      "id": "gonav",
+      "from": "orch",
+      "to": "nav",
+      "label": "Goal",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gobat",
+      "from": "orch",
+      "to": "battle",
+      "label": "In battle",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gomen",
+      "from": "orch",
+      "to": "menus",
+      "label": "Goal",
+      "variant": "emphasis"
+    },
+    {
+      "id": "press",
+      "from": "orch",
+      "to": "game",
+      "label": "Button",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One action = one button",
+      "items": [
+        "The active skill returns a button, held for 24 frames.",
+        "The game is read again before the next one."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Informed player",
+      "items": [
+        "Maps, types and trainers come from the pokered disassembly.",
+        "The trash-can puzzle is solved without reading its hidden answer."
+      ]
+    }
+  ]
+}
