@@ -379,3 +379,16 @@ def test_a_message_on_the_border_of_two_maps_is_closed():
     orch = Orchestrator()
     pressed = [orch.step(state(**border)) for _ in range(IDLE_LIMIT)]
     assert pressed == [None] * (IDLE_LIMIT - 1) + ["b"]         # on attend, mais jamais sans fin
+
+
+def test_league_shopping_waits_for_the_level():
+    """Au moindre gain, il quittait son entraînement pour une seule potion au Plateau Indigo."""
+    def shop(level: int) -> str | None:
+        events = (1 << sym.NUM_EVENTS) - 1
+        here = state(map_id=MAP_IDS["INDIGO_PLATEAU_LOBBY"], x=7, y=8, money=9000, event_flags=events,
+                     party=[mon("VENUSAUR", level=level)], bag=((ITEM_IDS["HYPER_POTION"], 9), (ITEM_IDS["REVIVE"], 3)))
+        goal = Strategy().shopping_goal(here, milestone("beat_lorelei"))
+        return goal and goal["item"]
+
+    assert shop(60) == "FULL_RESTORE"
+    assert shop(45) is None

@@ -428,7 +428,10 @@ class Strategy:
             return None          # le vendeur de Jadielle ne fait que remettre le colis
         junk = sellable(state)
         money = state.money + sum(ITEM_PRICES[i] // 2 for i in junk) - cfg.money_reserve
-        league = m.target_map == "LORELEIS_ROOM"
+        training = max_level(state) < self.target_level(state, m)
+        # Une seule visite au Plateau, au niveau voulu : à chaque combat gagné, il repartait
+        # y acheter une potion.
+        league = m.target_map == "LORELEIS_ROOM" and not training
         wanted = STRONG_ITEMS[:1] if league else STRONG_ITEMS
         strong = sum(state.item_count(ITEM_IDS[i]) for i in wanted)
         stock = cfg.league_stock if league else cfg.strong_stock
@@ -445,7 +448,7 @@ class Strategy:
         potions = sum(state.item_count(ITEM_IDS[i]) for i in HEALING_ITEMS)
         if potions < cfg.min_potions and state.money >= cfg.shop_money:
             return self._buy_goal(state, HEALING_ITEMS, junk, lambda i: cfg.buy_potions)
-        if not league and state.badges and load_map(_here(state)).tileset in OUTSIDE_TILESETS and state.money >= cfg.repel_money \
+        if not training and not league and state.badges and load_map(_here(state)).tileset in OUTSIDE_TILESETS and state.money >= cfg.repel_money \
                 and not any(state.item_count(ITEM_IDS[i]) for i in REPELS):
             goal = self._buy_goal(state, REPELS, junk, lambda i: cfg.repel_stock, cfg.repel_distance)
             if goal:
