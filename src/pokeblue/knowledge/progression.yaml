@@ -8,10 +8,11 @@
 #                     classe + n° d'équipe, ou `rival_base` pour le rival dont l'équipe
 #                     dépend du starter — voir pokeblue.knowledge.trainers)
 #   completes_when  : condition vérifiable en RAM (drapeaux, badges, objets,
-#                     wStatusFlags1, objets masqués) ; `completes_when_any` : une suffit
+#                     wStatusFlags1, objets masqués, starter du joueur) ; `completes_when_any` : une suffit
 #   recommended_level : niveau conseillé ; si absent et qu'un dresseur est ciblé,
 #                     c'est le niveau maximal de son équipe ; sinon hérité du jalon
 #                     précédent
+#   starter_levels  : niveau conseillé propre à un starter du joueur, prioritaire
 #   cost            : argent nécessaire (achat) ; sans lui, on passe au jalon ouvert suivant
 #   optional        : jalon utile mais non bloquant
 #   approach        : comment déclencher l'action (baseline scriptée, Phase 3) :
@@ -65,6 +66,8 @@ milestones:
     description: Battre Pierre (Badge Roche)
     requires: {milestones: [get_pokedex]}
     target: {map: PEWTER_GYM, trainer: {class: BROCK, party: 1}}
+    # Écume (N8) ou Vampigraine (N7) suffit : inutile d'attendre le niveau d'Onix.
+    starter_levels: {SQUIRTLE: 9, BULBASAUR: 10}
     completes_when: {events: [EVENT_BEAT_BROCK], badges: [BOULDERBADGE]}
 
   - id: cross_mt_moon
@@ -76,6 +79,18 @@ milestones:
       - {events: [EVENT_GOT_HELIX_FOSSIL]}
     recommended_level: 14
     approach: {object: MTMOONB2F_DOME_FOSSIL, interact: true}
+
+  # CT ramassées : elles valent le détour si le starter n'a pas mieux avant longtemps. Une
+  # fois l'occasion passée, le jalon est réputé fait : on n'y revient pas.
+  - id: get_tm_mega_punch
+    description: Ramasser la CT01 Ultimapoing au Mont Sélénite (Salamèche, Carapuce)
+    requires: {milestones: [cross_mt_moon]}
+    target: {map: MT_MOON_B2F}
+    completes_when_any:
+      - {objects_hidden: [TOGGLE_MT_MOON_B2F_ITEM_2]}
+      - {events: [EVENT_BEAT_CERULEAN_RIVAL]}
+      - {starters: [BULBASAUR]}
+    approach: {object: MTMOONB2F_TM_MEGA_PUNCH, interact: true}
 
   - id: beat_cerulean_rival
     description: Battre le rival sur le pont au nord d'Azuria
@@ -111,6 +126,15 @@ milestones:
     completes_when: {events: [EVENT_BEAT_CERULEAN_ROCKET_THIEF]}
 
   # ── Carmin ───────────────────────────────────────────────────────────────────
+  - id: get_tm_body_slam
+    description: Ramasser la CT08 Plaquage dans une cabine de l'Océane
+    requires: {milestones: [get_ss_ticket]}
+    target: {map: SS_ANNE_1F_ROOMS}
+    completes_when_any:
+      - {objects_hidden: [TOGGLE_SS_ANNE_1F_ROOMS_ITEM]}
+      - {events: [EVENT_GOT_HM01]}
+    approach: {object: SSANNE1FROOMS_TM_BODY_SLAM, interact: true}
+
   # Ce combat ne laisse pas de drapeau persistant (l'objet du rival est masqué avant
   # et après) : il est réputé fait une fois la CS01 obtenue, plus loin sur le navire.
   - id: ss_anne_rival
@@ -199,8 +223,20 @@ milestones:
     approach: {squares: [[10, 2]], face: up, interact: true, choose: FRESH WATER}
     cost: 200                                # data/items/vending_prices.asm
 
+  - id: get_poke_doll
+    description: Acheter une Poképoupée au Centre Commercial de Céladopole (4F)
+    requires: {milestones: [beat_lt_surge]}
+    target: {map: CELADON_MART_4F}
+    completes_when_any:
+      - {items: [POKE_DOLL]}
+      - {events: [EVENT_BEAT_GHOST_MAROWAK]}
+    approach: {skill: buy, map: CELADON_MART_4F, clerk: CELADONMART4F_CLERK, item: POKE_DOLL}
+    cost: 1000                               # data/items/prices.asm
+
+  # Le Repaire Rocket ne donne que le Scope Sylphe, que la Poképoupée rend inutile.
   - id: find_rocket_hideout
     description: Trouver l'interrupteur derrière l'affiche du Casino
+    optional: true
     requires: {milestones: [beat_lt_surge]}
     target: {map: GAME_CORNER}
     completes_when: {events: [EVENT_FOUND_ROCKET_HIDEOUT]}
@@ -213,6 +249,7 @@ milestones:
 
   - id: get_lift_key
     description: Récupérer la Clé Ascenseur au Repaire Rocket
+    optional: true
     requires: {milestones: [find_rocket_hideout]}
     target: {map: ROCKET_HIDEOUT_B4F}
     # La clé n'apparaît qu'après avoir battu le 3e Rocket puis lui avoir reparlé
@@ -227,6 +264,7 @@ milestones:
 
   - id: beat_hideout_giovanni
     description: Battre Giovanni au Repaire Rocket (Scope Sylphe)
+    optional: true
     requires: {milestones: [get_lift_key]}
     target: {map: ROCKET_HIDEOUT_B4F, trainer: {class: GIOVANNI, party: 1}}
     # Giovanni laisse le Scope Sylphe derrière lui (objet affiché après le combat).
@@ -242,12 +280,23 @@ milestones:
         approach: {object: ROCKETHIDEOUTB4F_GIOVANNI, interact: true}
       - approach: {object: ROCKETHIDEOUTB4F_SILPH_SCOPE, interact: true}
 
+  - id: get_tower_candy
+    description: Ramasser le Super Bonbon de la Tour Pokémon (6F)
+    requires: {milestones: [get_poke_doll, pokemon_tower_rival]}
+    target: {map: POKEMON_TOWER_6F}
+    completes_when_any:
+      - {objects_hidden: [TOGGLE_POKEMON_TOWER_6F_ITEM_1]}
+      - {events: [EVENT_BEAT_GHOST_MAROWAK]}
+    approach: {object: POKEMONTOWER6F_RARE_CANDY, interact: true}
+
   - id: beat_ghost_marowak
-    description: Démasquer et battre l'Ossatueur spectral (Tour Pokémon 6F)
-    requires: {milestones: [beat_hideout_giovanni, pokemon_tower_rival], items: [SILPH_SCOPE]}
+    description: Écarter l'Ossatueur spectral (Tour Pokémon 6F) avec une Poképoupée
+    requires: {milestones: [get_poke_doll, pokemon_tower_rival]}
     target: {map: POKEMON_TOWER_6F}
     completes_when: {events: [EVENT_BEAT_GHOST_MAROWAK]}
-    approach: {squares: [[10, 16]]}   # PokemonTower6FMarowakCoords
+    # La Poupée finit le combat avec wBattleResult à 0 : le script le compte comme gagné
+    # (ItemUsePokeDoll, PokemonTower6FMarowakBattleScript).
+    approach: {squares: [[10, 16]], catch: [MAROWAK, POKE_DOLL]}   # PokemonTower6FMarowakCoords
     recommended_level: 30
 
   - id: rescue_mr_fuji
@@ -324,6 +373,25 @@ milestones:
     approach: {object: SILPHCO5F_CARD_KEY, interact: true}
     recommended_level: 40
 
+  - id: get_tm_earthquake
+    description: Ramasser la CT26 Séisme à Sylphe SARL (10F)
+    requires: {milestones: [get_card_key]}
+    target: {map: SILPH_CO_10F}
+    completes_when_any:
+      - {objects_hidden: [TOGGLE_SILPH_CO_10F_ITEM_1]}
+      - {events: [EVENT_BEAT_SILPH_CO_GIOVANNI]}
+      - {starters: [BULBASAUR]}
+    approach: {object: SILPHCO10F_TM_EARTHQUAKE, interact: true}
+
+  - id: get_silph_candy
+    description: Ramasser le Super Bonbon de Sylphe SARL (10F)
+    requires: {milestones: [get_card_key]}
+    target: {map: SILPH_CO_10F}
+    completes_when_any:
+      - {objects_hidden: [TOGGLE_SILPH_CO_10F_ITEM_2]}
+      - {events: [EVENT_BEAT_SILPH_CO_GIOVANNI]}
+    approach: {object: SILPHCO10F_RARE_CANDY, interact: true}
+
   - id: silph_co_rival
     description: Battre le rival à Sylphe SARL (7F)
     requires: {milestones: [get_card_key]}
@@ -379,6 +447,16 @@ milestones:
     approach: {object: POKEMONMANSIONB1F_SECRET_KEY, interact: true}
     recommended_level: 42
 
+  - id: get_tm_blizzard
+    description: Ramasser la CT14 Blizzard au sous-sol du Manoir (Carapuce, contre Peter)
+    requires: {milestones: [get_secret_key]}
+    target: {map: POKEMON_MANSION_B1F}
+    completes_when_any:
+      - {objects_hidden: [TOGGLE_POKEMON_MANSION_B1F_ITEM_3]}
+      - {events: [EVENT_BEAT_BLAINE]}
+      - {starters: [BULBASAUR, CHARMANDER]}
+    approach: {object: POKEMONMANSIONB1F_TM_BLIZZARD, interact: true}
+
   - id: beat_blaine
     description: Battre Auguste (Badge Volcan)
     requires: {milestones: [get_secret_key]}
@@ -403,6 +481,9 @@ milestones:
     description: "Battre Olga (Route 23 et Route Victoire : Surf et Force)"
     requires: {milestones: [beat_viridian_giovanni, get_hm04_strength], abilities: [SURF, STRENGTH]}
     target: {map: LORELEIS_ROOM, trainer: {class: LORELEI, party: 1}}
+    # 3 sous le niveau de son équipe : l'entraînement coûtait plus cher que les défaites évitées
+    # (médiane de 9 fins de partie : 5 851 actions contre 8 831 ; pas mieux au niveau 50).
+    recommended_level: 53
     completes_when: {events: [EVENT_BEAT_LORELEIS_ROOM_TRAINER_0]}
 
   - id: beat_bruno

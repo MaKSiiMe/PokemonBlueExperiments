@@ -45,7 +45,15 @@ from pathlib import Path
 
 import yaml
 
-from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAP_IDS, MAPS, MOVE_IDS, TOGGLE_IDS
+from pokeblue.knowledge.gen1_data import (
+    EVENT_IDS,
+    ITEM_IDS,
+    MAP_IDS,
+    MAPS,
+    MOVE_IDS,
+    SPECIES,
+    TOGGLE_IDS,
+)
 from pokeblue.knowledge.maps import LAST_MAP, MapData, load_map, map_names, world_rules
 from pokeblue.knowledge.puzzles import puzzle
 from pokeblue.state import ram_symbols as sym
@@ -93,6 +101,10 @@ LEAGUE_EVENTS = sum(1 << EVENT_IDS[e] for e in (
     "EVENT_LANCES_ROOM_LOCK_DOOR"))
 
 
+# Starter du rival → celui du joueur (le rival prend le type qui le bat).
+PICKED_AGAINST = {"CHARMANDER": "BULBASAUR", "SQUIRTLE": "CHARMANDER", "BULBASAUR": "SQUIRTLE"}
+
+
 def _badge_bit(name: str) -> int:
     return getattr(sym, f"BIT_{name}")
 
@@ -114,6 +126,7 @@ class Progress:
     hidden_objects: int | None = None
     status_flags4: int = 0
     abilities: Ability = Ability.NONE
+    starter: str | None = None         # choisi par le joueur (None : pas encore)
 
     @classmethod
     def from_state(cls, state, abilities: Ability | None = None) -> Progress:
@@ -133,6 +146,7 @@ class Progress:
             money=state.money, status_flags1=state.status_flags1,
             hidden_objects=state.hidden_objects, abilities=abilities,
             status_flags4=state.status_flags4,
+            starter=PICKED_AGAINST.get(SPECIES[state.rival_starter].name) if state.rival_starter else None,
         )
 
     @classmethod
@@ -164,6 +178,7 @@ class Progress:
             *(self.hidden_objects is not None and self.hidden_objects >> TOGGLE_IDS[t] & 1 == 1
               for t in condition.get("objects_hidden", ())),
             self.money >= condition.get("money", 0),
+            "starters" not in condition or self.starter in condition["starters"],
         ]
         return all(checks)
 

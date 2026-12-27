@@ -7,7 +7,7 @@ from test_skills import battle_mon, box, mon, screen, state
 
 from pokeblue.emulator.core import ACTIONS, LONG, Emulator
 from pokeblue.knowledge.experience import exp_for_level, wild_danger, wild_exp
-from pokeblue.knowledge.gen1_data import EVENT_IDS, ITEM_IDS, MAP_IDS, SPECIES, SPECIES_IDS
+from pokeblue.knowledge.gen1_data import ITEM_IDS, MAP_IDS, SPECIES, SPECIES_IDS
 from pokeblue.knowledge.maps import load_map
 from pokeblue.knowledge.navigation import bike_allowed, can_fly, fly_towns
 from pokeblue.knowledge.progression import milestone
@@ -328,13 +328,12 @@ def test_options_are_left_alone_during_the_league():
 def test_a_purchase_waits_until_there_is_money_for_it():
     """Ruiné par ses défaites, le professeur redemandait sans fin une boisson à 200 ¥."""
     drink = milestone("get_drink")
-    hideout = EVENT_IDS["EVENT_FOUND_ROCKET_HIDEOUT"]
     bag = tuple((ITEM_IDS[i], 1) for i in ("S_S_TICKET", "HM_CUT", "HM_FLY", "BICYCLE"))
     here = state(money=drink.cost, bag=bag, badges=0xFF, map_id=MAP_IDS["CELADON_CITY"],
-                 event_flags=(1 << sym.NUM_EVENTS) - 1 - (1 << hideout), party=[mon("BLASTOISE", level=60)])
+                 event_flags=(1 << sym.NUM_EVENTS) - 1, party=[mon("BLASTOISE", level=60)])
     assert Strategy().milestone(here).id == "get_drink"
     poor = dataclasses.replace(here, money=drink.cost - 1)
-    assert Strategy().milestone(poor).id == "find_rocket_hideout"
+    assert Strategy().milestone(poor).id == "get_lapras"
 
 
 def test_poison_flash_in_a_dark_cave_is_not_a_transition():
