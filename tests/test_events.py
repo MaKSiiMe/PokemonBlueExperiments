@@ -26,6 +26,14 @@ def test_known_mandatory_and_optional_events():
                                    "EVENT_BEAT_ROUTE12_SNORLAX", "EVENT_BEAT_ROUTE16_SNORLAX"}
 
 
+def test_rocket_hideout_can_be_skipped():
+    """Une Poképoupée remplace le Scope Sylphe : rien du Repaire n'est obligatoire."""
+    hideout = {e["id"]: e for e in game_events() if "ROCKET_HIDEOUT" in e["id"] or "LIFT_KEY" in e["id"]}
+    assert len(hideout) > 6 and all(e["status"] == "optional" for e in hideout.values())
+    assert hideout["EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI"]["label"] == "Battre Giovanni au Repaire"
+    assert "EVENT_BEAT_GHOST_MAROWAK" in by_status("mandatory")
+
+
 def test_every_event_is_raised_somewhere_in_the_game():
     assert not by_status("unused")
 
@@ -40,7 +48,7 @@ def test_badges_are_all_mandatory():
 def test_categories_do_not_overlap_and_only_name_real_events():
     d = data()
     groups = [set(d["story"]), set(d["trainers"]), set(d["doors"]), set(d["automatic"]),
-              {e for pair in d["either"].values() for e in pair}]
+              {e for pair in d["either"].values() for e in pair}, set(d["skippable"])]
     assert sum(map(len, groups)) == len(set.union(*groups)) and set.union(*groups) <= set(EVENT_IDS)
     assert len(goals()) == len({e["goal"] for e in game_events() if e["status"] in ("mandatory", "either")})
     assert len(goals()) == sum(map(len, groups[:3])) + len(d["either"])
