@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PokemonBlue : progression des modèles</title>
+<title>PokemonBlue : tableau de bord</title>
 <style>
 :root { color-scheme: light; --page:#f9f9f9; --card:#ffffff; --ink:#191919; --soft:#666666; --grid:#e7e7e7;
   --new:#257de0; --old:#f47230; --heat:37 125 224; }
@@ -35,6 +35,16 @@ video, img { width:100%; border-radius:6px; display:block; }
 #tip { position:fixed; pointer-events:none; background:var(--card); border:1px solid var(--grid); border-radius:6px;
   padding:8px 10px; font-size:13px; box-shadow:0 2px 10px rgb(0 0 0 / .15); display:none; z-index:5; max-width:290px; }
 #tip b { margin-right:6px; }
+.heros { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:16px; margin:20px 0 0; }
+.heros .hero { margin:4px 0 0; } .heros p { margin:0; }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:12px 20px; margin:16px 0 0; }
+.stats b { display:block; font-size:22px; font-weight:600; line-height:1.2; } .stats span { font-size:13px; color:var(--soft); }
+nav { display:flex; flex-wrap:wrap; gap:4px 18px; margin:12px 0 0; font-size:14px; } a { color:var(--new); }
+.card + .card.wide, .wide { margin-top:16px; } .diagram img { max-width:1040px; margin:8px auto 0; object-fit:cover; object-position:top; }
+#route .diagram img { aspect-ratio:1040/345; } #student .diagram img { max-width:760px; }
+.map svg { min-width:900px; } h2 { scroll-margin-top:12px; } section > h2 { margin-top:56px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 14px; padding:0; list-style:none; } .chips li { border:1px solid var(--grid); border-radius:6px; padding:2px 8px; font-size:13px; }
+.swatch { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:6px; }
 .bar { height:8px; border-radius:4px; background:var(--grid); overflow:hidden; } .bar i { display:block; height:100%; background:var(--new); }
 .score { display:grid; grid-template-columns:minmax(120px,auto) 1fr auto; gap:8px 14px; align-items:center; margin:0 0 20px; font-variant-numeric:tabular-nums; }
 .cells { display:flex; flex-wrap:wrap; gap:3px; align-items:center; margin:6px 0 0; }
@@ -51,10 +61,31 @@ video, img { width:100%; border-radius:6px; display:block; }
 </head>
 <body>
 <main>
-  <h1>Progression des modèles dans Pokémon Bleu</h1>
+  <h1>Une IA joue à Pokémon Bleu</h1>
   <p class="soft" id="sub"></p>
-  <p class="hero" id="hero"></p>
-  <p id="heroText"></p>
+  <nav><a href="#route">Le parcours</a><a href="#teacher">Le professeur</a><a href="#student">L'élève</a><a href="#events">Les événements</a></nav>
+  <div class="heros">
+    <div class="card"><h3>Le professeur</h3><p class="soft">Agent scripté, qui sert de modèle</p><p class="hero" id="tHero"></p><p id="tText"></p><div class="stats" id="tStats"></div></div>
+    <div class="card"><h3>L'élève</h3><p class="soft">Réseau de neurones, qui apprend en l'imitant</p><p class="hero" id="hero"></p><p id="heroText"></p><div class="stats" id="sStats"></div></div>
+  </div>
+
+  <section id="route"><h2>Le parcours jusqu'au Champion</h2>
+  <p class="soft" id="mapIntro"></p>
+  <div class="card scroll map" tabindex="0" role="region" aria-label="Parcours jusqu'au Champion"><div class="legend" id="mapLegend"></div><div id="map"></div></div>
+  <div data-diagram="route"></div></section>
+
+  <section id="teacher"><h2>Le professeur</h2>
+  <p class="soft" id="tIntro"></p>
+  <div class="two">
+    <div class="card"><h3>Où passe le temps</h3><p class="soft">Actions entre deux badges, valeur médiane</p><div class="legend" id="segLegend"></div><div id="segments"></div></div>
+    <div class="card"><h3>Version après version</h3><p class="soft">Actions pour battre le Champion : plus c'est court, mieux c'est</p><div id="history"></div></div>
+    <div class="card"><h3>Chaque partie, un point</h3><p class="soft">Actions pour battre le Champion, selon le Pokémon de départ. Le trait marque la médiane.</p><div id="strip"></div></div>
+    <div class="card"><h3>Plus régulier</h3><p class="soft" id="regSub"></p><div class="scroll"><table id="regular"></table></div></div>
+  </div>
+  <div data-diagram="teacher"></div></section>
+
+  <section id="student"><h2>L'élève</h2>
+  <div data-diagram="student"></div>
 
   <div class="filters">
     <label>Modèle<select id="b"></select></label>
@@ -76,12 +107,17 @@ video, img { width:100%; border-radius:6px; display:block; }
   <p class="soft">Pourcentage de parties qui atteignent chaque étape. Un tiret : l'évaluation s'arrêtait avant.</p>
   <div class="card scroll" tabindex="0" role="region" aria-label="Tableau par étape"><table id="table"></table></div>
 
-  <h2>Événements du jeu</h2>
+  </section>
+  <section id="events"><h2>Événements du jeu</h2>
   <p class="soft" id="evIntro"></p>
+  <div class="two">
+    <div class="card"><h3>Le professeur, zone par zone</h3><p class="soft">Événements levés dans au moins une partie sur deux</p><div class="legend" id="areaLegend"></div><div id="areasBox"></div></div>
+    <div class="card" id="evNew"></div>
+  </div>
   <div class="filters"><label>Afficher<select id="evShow"><option value="need">Obligatoires seulement</option><option value="all">Tous les événements</option></select></label></div>
   <div class="card"><div class="score" id="evScore"></div>
     <div class="legend"><span><span class="cell need" style="display:inline-block;vertical-align:middle"></span> obligatoire pour finir</span><span><span class="cell" style="display:inline-block;vertical-align:middle"></span> facultatif ou automatique</span><span>Plus la case est bleue, plus de parties y arrivent.</span></div>
-    <div id="evZones"></div></div>
+    <div id="evZones"></div></div></section>
 
   <div id="media"></div>
 </main>
@@ -181,7 +217,7 @@ function table() {
 const KIND = { mandatory: "obligatoire", either: "l'un des deux", automatic: "automatique", optional: "facultatif", unused: "jamais levé" };
 const needed = e => e.status === "mandatory" || e.status === "either";
 function events(b) {
-  const T = DATA.teacherEvents, all = $("evShow").value === "all", open = new Set([...document.querySelectorAll(".zone[open]")].map(z => z.dataset.area));
+  const T = DATA.run && DATA.run.events, all = $("evShow").value === "all", open = new Set([...document.querySelectorAll(".zone[open]")].map(z => z.dataset.area));
   const share = (src, e) => src ? (src.rates[e.id] || [0])[0] / src.games : null;
   const need = DATA.events.filter(needed).length;
   $("evIntro").textContent = `Le jeu compte ${DATA.events.length} événements. ${DATA.goals} accomplissements sont obligatoires pour battre le Champion, dont ${DATA.goals - (need - DATA.goals)} événements précis et ${need - DATA.goals} choix entre deux. Les événements automatiques se lèvent seuls en avançant. ` + (b.events ? "Dans chaque zone, on compte ceux qu'au moins une partie sur deux accomplit." : `L'évaluation de ${b.name} n'a pas enregistré les événements : les cases montrent le professeur.`);
@@ -234,18 +270,123 @@ function draw() {
   events(b);
 }
 
+const RUN = DATA.run, OLD = DATA.before, STOPS = DATA.stations, LIGHT = "color-mix(in srgb, var(--new) 40%, var(--card))";
+const median = list => { const v = [...list].sort((p, q) => p - q), k = v.length >> 1; return !v.length ? null : v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2; };
+const reach = (run, id) => median(run.games.filter(g => id in g.at).map(g => g.at[id]));
+const between = (run, i) => median(run.games.filter(g => STOPS[i].id in g.at && (!i || STOPS[i - 1].id in g.at)).map(g => g.at[STOPS[i].id] - (i ? g.at[STOPS[i - 1].id] : 0)));
+const hours = v => { const m = Math.round(v * .4 / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
+const stat = (value, label) => { const d = html("div"); d.append(html("b", value), html("span", label)); return d; };
+const swatch = (color, label) => { const s = html("span"), k = html("span", null, "swatch"); k.style.background = color; s.append(k, label); return s; };
+const hover = (node, title, rows) => { node.addEventListener("pointermove", ev => tip(ev, title, rows)); node.addEventListener("pointerleave", hide); return node; };
+const chart = (W, H, label) => el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label });
+// Barre au bout arrondi, plate du côté de l'axe.
+const bar = (x, y, w, h, fill) => { const r = Math.min(4, w); return el("path", { d: `M${x},${y}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${r - w}z`, fill }); };
+
+function route(student) {
+  const W = 1100, X = i => 60 + i * (W - 120) / (STOPS.length - 1), Y = 92, svg = chart(W, 176, "Badges atteints par l'élève et par le professeur, valeurs au survol");
+  const shares = STOPS.map(s => IDS.includes(s.id) && played(student, s.id) ? rate(student.games, s.id) : null), known = shares.filter(v => v != null).length;
+  svg.append(el("line", { x1: X(0), x2: X(STOPS.length - 1), y1: Y, y2: Y, stroke: "var(--grid)", "stroke-width": 6 }));
+  if (known > 1) svg.append(el("line", { x1: X(0), x2: X(known - 1), y1: Y, y2: Y, stroke: "var(--new)", "stroke-width": 6 }));
+  STOPS.forEach((s, i) => { const v = shares[i], at = reach(RUN, s.id), R = 19, C = 2 * Math.PI * R, g = el("g");
+    g.append(el("circle", { cx: X(i), cy: Y, r: R, fill: "var(--card)", stroke: "var(--grid)", "stroke-width": 6 }));
+    if (v) g.append(el("circle", { cx: X(i), cy: Y, r: R, fill: "none", stroke: "var(--new)", "stroke-width": 6, "stroke-dasharray": `${v * C} ${C}`, transform: `rotate(-90 ${X(i)} ${Y})` }));
+    g.append(el("text", { x: X(i), y: Y + 5, "text-anchor": "middle", class: "value" }, i < 8 ? i + 1 : i < 9 ? "C4" : "★"),
+      el("text", { x: X(i), y: 36, "text-anchor": "middle", class: "value" }, at == null ? "–" : num(at)), el("text", { x: X(i), y: 52, "text-anchor": "middle" }, at == null ? "" : hours(at)),
+      el("text", { x: X(i), y: Y + 46, "text-anchor": "middle", class: "value" }, s.name), el("text", { x: X(i), y: Y + 64, "text-anchor": "middle" }, v == null ? "à venir" : `élève ${pct(v)}`),
+      el("rect", { x: X(i) - 48, y: 18, width: 96, height: 150, fill: "transparent" }));
+    const won = RUN.games.filter(p => s.id in p.at).length;
+    svg.append(hover(g, `${s.name}, ${s.place}`, [[`${won} / ${RUN.games.length}`, "parties du professeur", "var(--soft)"], ...(v == null ? [] : [[`${Math.round(v * student.games.length)} / ${student.games.length}`, `parties de ${student.name}`, "var(--new)"]])])); });
+  $("map").replaceChildren(svg);
+  const next = STOPS[known];
+  $("mapIntro").textContent = "Au-dessus de chaque étape : le nombre d'actions du professeur (médiane) et le temps de jeu. L'anneau se remplit avec la part des parties où l'élève y arrive." + (next ? ` Prochaine étape à lui apprendre : ${next.name}.` : "");
+  $("mapLegend").replaceChildren(swatch("var(--new)", `part des parties de ${student.name}`), swatch("var(--grid)", "pas encore atteint"));
+}
+
+function segments() {
+  const W = 520, L = 104, R = 52, row = 27, now = STOPS.map((_, i) => between(RUN, i)), old = OLD ? STOPS.map((_, i) => between(OLD, i)) : [];
+  const max = Math.max(...now, ...old), H = STOPS.length * row + 6, x = v => v / max * (W - L - R), svg = chart(W, H, "Actions entre deux badges : " + STOPS.map((s, i) => `${s.name} ${num(now[i])}`).join(", "));
+  STOPS.forEach((s, i) => { const y = i * row + 5, g = el("g");
+    g.append(el("text", { x: L - 10, y: y + 13, "text-anchor": "end" }, s.name), bar(L, y, x(now[i]), 16, "var(--new)"));
+    if (OLD) g.append(el("line", { x1: L + x(old[i]), x2: L + x(old[i]), y1: y - 3, y2: y + 19, stroke: "var(--card)", "stroke-width": 6 }), el("line", { x1: L + x(old[i]), x2: L + x(old[i]), y1: y - 3, y2: y + 19, stroke: "var(--old)", "stroke-width": 3 }));
+    g.append(el("text", { x: W, y: y + 13, "text-anchor": "end", class: "value" }, num(now[i])), el("rect", { x: 0, y: y - 5, width: W, height: row, fill: "transparent" }));
+    svg.append(hover(g, i ? `de ${STOPS[i - 1].name} à ${s.name}` : `du départ à ${s.name}`, [[num(now[i]), `maintenant (${hours(now[i])})`, "var(--new)"], ...(OLD ? [[num(old[i]), "avant les astuces", "var(--old)"]] : [])])); });
+  $("segments").replaceChildren(svg);
+  $("segLegend").replaceChildren(swatch("var(--new)", "maintenant"), ...(OLD ? [swatch("var(--old)", "avant les astuces")] : []));
+}
+
+function history() {
+  const list = DATA.versions, W = 520, L = 156, R = 62, row = 52, max = Math.max(...list.map(v => v.steps)), svg = chart(W, list.length * row, "Actions pour battre le Champion : " + list.map(v => `${v.name} ${num(v.steps)}`).join(", "));
+  list.forEach((v, i) => { const y = i * row + 8, w = v.steps / max * (W - L - R), g = el("g");
+    g.append(el("text", { x: L - 10, y: y + 13, "text-anchor": "end", class: "value" }, v.name), el("text", { x: L - 10, y: y + 29, "text-anchor": "end" }, `${v.won} victoires sur ${v.runs}`),
+      bar(L, y + 2, w, 22, i === list.length - 1 ? "var(--new)" : LIGHT), el("text", { x: L + w + 8, y: y + 17, class: "value" }, num(v.steps)), el("rect", { x: 0, y: y - 6, width: W, height: row, fill: "transparent" }));
+    svg.append(hover(g, v.name, [[num(v.steps), `actions, soit ${hours(v.steps)} de jeu`, "var(--new)"], [`${v.won} / ${v.runs}`, "parties gagnées"]])); });
+  $("history").replaceChildren(svg);
+}
+
+function strip() {
+  const won = RUN.games.filter(g => g.won), names = [...new Set(won.map(g => g.starter))], W = 520, L = 88, R = 16, row = 62, H = names.length * row + 44;
+  const lo = Math.floor(Math.min(...won.map(g => g.steps)) / 1000) * 1000, hi = Math.ceil(Math.max(...won.map(g => g.steps)) / 1000) * 1000, x = v => L + (v - lo) / (hi - lo) * (W - L - R);
+  const svg = chart(W, H, "Actions de chaque partie : " + names.map(n => `${n}, médiane ${num(median(won.filter(g => g.starter === n).map(g => g.steps)))}`).join(", "));
+  for (let v = lo; v <= hi; v += 1000) { svg.append(el("line", { x1: x(v), x2: x(v), y1: 6, y2: H - 40, stroke: "var(--grid)" })); if ((v - lo) % 2000 === 0) svg.append(el("text", { x: x(v), y: H - 22, "text-anchor": "middle" }, num(v))); }
+  svg.append(el("text", { x: (L + W - R) / 2, y: H - 4, "text-anchor": "middle" }, "actions"));
+  names.forEach((n, i) => { const y = i * row + 36, games = won.filter(g => g.starter === n).sort((p, q) => p.steps - q.steps), mid = median(games.map(g => g.steps));
+    svg.append(el("text", { x: L - 14, y: y + 4, "text-anchor": "end", class: "value" }, n), el("line", { x1: x(mid), x2: x(mid), y1: y - 22, y2: y + 22, stroke: "var(--ink)", "stroke-width": 2 }));
+    let before = -99, up = 0;
+    for (const g of games) { up = x(g.steps) - before < 13 ? (up + 1) % 3 : 0; before = x(g.steps); const cy = y + [0, -12, 12][up];
+      svg.append(hover(el("circle", { cx: x(g.steps), cy, r: 6, fill: "var(--new)", stroke: "var(--card)", "stroke-width": 2 }), `graine ${g.seed}, ${g.starter}`, [[num(g.steps), "actions", "var(--new)"], [g.blackouts, "défaites en route"], [g.trainer, "combats de dresseurs"], [g.wild, "combats sauvages"], [g.level, "niveau final"]])); } });
+  $("strip").replaceChildren(svg);
+}
+
+function regular() {
+  const of = (run, f) => run ? f(run.games) : null, worst = id => games => Math.max(...games.map(g => id ? g.at[id] || g.steps : g.steps)), mean = key => games => games.reduce((n, g) => n + g[key], 0) / games.length, one = v => v.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  const rows = [["Partie la plus lente", worst(), num], ["Badge de Pierre, au pire", worst("beat_brock"), num], ["Badge d'Ondine, au pire", worst("beat_misty"), num], ["Échecs rattrapés par partie", mean("failures"), one], ["Équipe K.O. par partie", mean("blackouts"), one], ["Combats de dresseurs par partie", mean("trainer"), num], ["Combats sauvages par partie", mean("wild"), num]];
+  const head = html("tr"), thead = html("thead"), body = html("tbody"); head.append(html("th", "Mesure"), ...(OLD ? [html("th", "Avant les astuces")] : []), html("th", "Maintenant")); thead.append(head);
+  for (const [name, f, fmt] of rows) { const tr = html("tr"), v = html("td"); v.append(html("b", fmt(of(RUN, f)))); tr.append(html("th", name), ...(OLD ? [html("td", fmt(of(OLD, f)))] : []), v); body.append(tr); }
+  $("regular").replaceChildren(thead, body);
+  $("regSub").textContent = OLD ? `${OLD.games.length} parties avant, ${RUN.games.length} maintenant` : `${RUN.games.length} parties`;
+}
+
+function areas() {
+  const T = RUN.events, usual = (src, e) => (src.rates[e.id] || [0])[0] / src.games >= .5, W = 520, L = 190, R = 58, row = 25;
+  const rows = DATA.areas.map((name, i) => { const all = DATA.events.filter(e => e.area === i), done = all.filter(e => usual(T, e)); return { name, all: all.length, need: done.filter(needed).length, extra: done.filter(e => !needed(e)).length }; }).filter(a => a.all);
+  const max = Math.max(...rows.map(a => a.all)), k = (W - L - R) / max, svg = chart(W, rows.length * row + 4, "Événements levés par zone, détail dans la liste plus bas");
+  rows.forEach((a, i) => { const y = i * row + 4, g = el("g"); g.append(el("text", { x: L - 10, y: y + 12, "text-anchor": "end" }, a.name));
+    let x = L; for (const [n, color] of [[a.need, "var(--new)"], [a.extra, LIGHT], [a.all - a.need - a.extra, "var(--grid)"]]) if (n) { g.append(el("rect", { x, y, width: Math.max(1, n * k - 2), height: 15, rx: 2, fill: color })); x += n * k; }
+    g.append(el("text", { x: x + 6, y: y + 12, class: "value" }, `${a.need + a.extra} / ${a.all}`), el("rect", { x: 0, y: y - 4, width: W, height: row, fill: "transparent" }));
+    svg.append(hover(g, a.name, [[a.need, "obligatoires", "var(--new)"], [a.extra, "facultatifs ou automatiques", LIGHT], [a.all - a.need - a.extra, "laissés de côté", "var(--grid)"]])); });
+  $("areasBox").replaceChildren(svg);
+  $("areaLegend").replaceChildren(swatch("var(--new)", "obligatoires"), swatch(LIGHT, "facultatifs ou automatiques"), swatch("var(--grid)", "laissés de côté"));
+  const box = $("evNew"), total = src => DATA.events.filter(e => usual(src, e)).length;
+  const st = html("div", null, "stats"); st.append(stat(`${T.goals} / ${DATA.goals}`, "obligatoires, en médiane"), stat(total(T), `événements habituels sur ${DATA.events.length}`));
+  box.replaceChildren(html("h3", "Ce que la nouvelle route change"), html("p", "Par rapport à la version d'avant les astuces", "soft"), st);
+  if (!OLD || !OLD.events) return;
+  for (const [title, list] of [["Nouveaux", DATA.events.filter(e => usual(T, e) && !usual(OLD.events, e))], ["Évités maintenant", DATA.events.filter(e => !usual(T, e) && usual(OLD.events, e))]]) {
+    const ul = html("ul", null, "chips"), h = html("h3", `${title} (${list.length})`); h.style.marginTop = "18px"; ul.append(...list.map(e => html("li", e.label))); box.append(h, ul); }
+}
+
+function professor() {
+  for (const d of DATA.diagrams) { const c = html("div", null, "card wide diagram"), i = html("img"); i.src = d.src; i.alt = d.title; c.append(html("h3", d.title), i); document.querySelector(`[data-diagram=${d.section}]`).append(c); }
+  if (!RUN) { for (const id of ["route", "teacher"]) $(id).hidden = true; $("areasBox").closest(".two").hidden = true; return; }
+  const won = RUN.games.filter(g => g.won), mid = reach(RUN, "beat_champion"), avg = key => Math.round(RUN.games.reduce((n, g) => n + g[key], 0) / RUN.games.length);
+  $("tHero").textContent = `${won.length} / ${RUN.games.length}`; $("tText").textContent = "parties battent le Champion, depuis une nouvelle partie.";
+  $("tStats").append(stat(num(mid), "actions par partie"), stat(hours(mid), "de temps de jeu"), stat(avg("trainer") + avg("wild"), "combats par partie"));
+  $("tIntro").textContent = `${RUN.games.length} parties neuves, avec trois Pokémon de départ. Une action dure 0,4 s de jeu.`;
+  segments(); history(); strip(); regular(); areas();
+}
+
 const last = MODELS.at(-1), goal = last.goal, prev = by[DATA.reference] || MODELS.at(-2) || last;
 for (const [id, value] of [["a", prev.name], ["b", last.name]]) { for (const m of [...MODELS].reverse()) $(id).append(new Option(m.name, m.name)); $(id).value = value; }
 for (const i of IDS) $("m").append(new Option(NAME[i], i)); $("m").value = goal;
 for (const id of ["a", "b", "m", "evShow"]) $(id).addEventListener("change", draw);
-$("sub").textContent = `${MODELS.length} versions, ${num(MODELS.reduce((n, m) => n + m.games.length, 0))} parties jouées seul. Page créée le ${DATA.date}.`;
+$("sub").textContent = `${MODELS.length} versions de l'élève, ${num(MODELS.reduce((n, m) => n + m.games.length, 0))} parties jouées sans aide. Page créée le ${DATA.date}.`;
 const wins = last.games.filter(g => goal in g.milestones).length;
 $("hero").textContent = `${wins} / ${last.games.length}`;
-$("heroText").textContent = `parties de ${last.name}, le dernier modèle, atteignent l'étape « ${NAME[goal]} ».`;
+$("heroText").textContent = `parties du dernier modèle, ${last.name}, atteignent l'étape « ${NAME[goal]} » sans aide.`;
+$("sStats").append(...["beat_brock", "beat_misty", "get_hm01_cut"].filter(i => played(last, i)).map(i => stat(pct(rate(last.games, i)), NAME[i])));
 for (const m of DATA.media) { const box = html("div", null, "two"); $("media").append(html("h2", `Le modèle ${m.name} en jeu`), box);
   if (m.video) { const c = html("div", null, "card"), v = html("video"); v.src = m.video; v.controls = true; v.preload = "metadata"; c.append(html("h3", "Même partie : professeur à gauche, élève à droite"), v); box.append(c); }
   if (m.routes) { const c = html("div", null, "card"), i = html("img"); i.src = m.routes; i.alt = "Cases visitées dehors par le professeur et par l'élève"; c.append(html("h3", "Trajets sur la carte"), i); box.append(c); } }
-table(); draw();
+professor(); if (RUN) route(last); table(); draw();
 </script>
 </body>
 </html>

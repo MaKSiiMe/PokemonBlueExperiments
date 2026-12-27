@@ -2,15 +2,17 @@
 
     pokeblue dashboard            # figures/tableau.html
 
-Relit les évaluations (`logs/eval/student/`) : courbes d'avancée selon les actions
-jouées, taux par version et par étape, suivi des 507 événements du jeu (obligatoires en
-évidence, `knowledge.events`), vidéo et trajets de `pokeblue visuals` s'ils
-existent. Aucun serveur, aucune partie rejouée ; relancer la commande met la page à jour.
+Relit les évaluations du professeur (`logs/eval/*/report.json`) et de l'élève
+(`logs/eval/student/`) : parcours jusqu'au Champion, temps passé entre deux badges, parties
+une à une, progression des versions, suivi des 507 événements du jeu (obligatoires en
+évidence, `knowledge.events`), schémas Archify (`docs/diagrams/tableau/`), vidéo et trajets
+de `pokeblue visuals` s'ils existent. Aucun serveur, aucune partie rejouée ; relancer la commande met la page à jour.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import statistics
@@ -22,8 +24,23 @@ from pokeblue.tools.track import seed_evaluations
 from pokeblue.tools.visuals import LABELS
 
 TEMPLATE = Path(__file__).with_name("dashboard.html")
+DOCS = Path(__file__).parents[3] / "docs/diagrams"
 IDS = list(LABELS)
 GOALS = ("beat_brock", "beat_misty", "beat_lt_surge")      # fins d'évaluation utilisées
+STATIONS = {"beat_brock": ("Pierre", "Argenta"), "beat_misty": ("Ondine", "Azuria"),
+            "beat_lt_surge": ("Major Bob", "Carmin"), "beat_erika": ("Érika", "Céladopole"),
+            "beat_koga": ("Koga", "Parmanie"), "beat_sabrina": ("Morgane", "Safrania"),
+            "beat_blaine": ("Auguste", "Cramois'Île"), "beat_viridian_giovanni": ("Giovanni", "Jadielle"),
+            "beat_lance": ("Conseil des 4", "Plateau Indigo"), "beat_champion": ("Champion", "Plateau Indigo")}
+STARTERS = {"BULBASAUR": "Bulbizarre", "CHARMANDER": "Salamèche", "SQUIRTLE": "Carapuce"}
+# Noms des versions de docs/diagrams/teacher_history.json, écrits en anglais pour le README.
+VERSIONS = {"Full route, first try": "Route entière, 1er essai", "On foot": "À pied",
+            "Bike, Fly, Repel": "Vélo, Vol, Repousses", "Speedrun tips": "Astuces de speedrun",
+            "Trainers, PP": "Dresseurs et PP"}
+# Schéma → (section de la page, titre).
+DIAGRAMS = {"route": ("route", "La route, étape par étape"),
+            "professeur": ("teacher", "Comment le professeur choisit un bouton"),
+            "eleve": ("student", "Comment l'élève apprend")}
 
 
 def goal_of(games: list[dict]) -> str:
@@ -55,9 +72,36 @@ def event_rates(games: list[dict]) -> dict | None:
             "rates": {e: [len(s), int(statistics.median(s))] for e, s in steps.items()}}
 
 
-def teacher_events(reports: list[Path]) -> dict | None:
-    return event_rates([r for f in reports if f.exists()
-                        for r in json.loads(f.read_text(encoding="utf-8"))["results"]])
+def teacher_games(reports: list[Path]) -> list[dict]:
+    return [r for f in reports if f.exists() for r in json.loads(f.read_text(encoding="utf-8"))["results"]]
+
+
+def teacher_run(games: list[dict]) -> dict | None:
+    """Parties complètes du professeur : ce que la page montre de chacune, et les événements."""
+    if not games:
+        return None
+    return {"games": [{"seed": g["seed"], "steps": g["steps"], "won": "beat_champion" in g["milestones"],
+                       "starter": STARTERS.get(g["starter"], g["starter"]), "blackouts": g["blackouts"],
+                       "failures": len(g["failures"]), "wild": g["battles"]["wild"], "trainer": g["battles"]["trainer"],
+                       "level": max(g["final_levels"], default=0),
+                       "at": {m: s for m, s in g["milestones"].items() if m in STATIONS}} for g in games],
+            "events": event_rates(games)}
+
+
+def versions(history: Path) -> list[dict]:
+    """Versions du professeur qui ont battu le Champion au moins une fois."""
+    if not history.exists():
+        return []
+    return [{"name": VERSIONS.get(v["name"], v["name"]), "steps": v["median"]["beat_champion"],
+             "won": v["reached"]["beat_champion"], "runs": v["runs"]}
+            for v in json.loads(history.read_text(encoding="utf-8")) if "beat_champion" in v["median"]]
+
+
+def diagrams(folder: Path) -> list[dict]:
+    """Schémas Archify, inclus dans la page : elle reste lisible seule."""
+    return [{"section": section, "title": title,
+             "src": "data:image/svg+xml;base64," + base64.b64encode((folder / f"{name}.svg").read_bytes()).decode()}
+            for name, (section, title) in DIAGRAMS.items() if (folder / f"{name}.svg").exists()]
 
 
 def models(root: Path) -> list[dict]:
@@ -75,9 +119,12 @@ def models(root: Path) -> list[dict]:
     return sorted(out, key=lambda m: m["time"])
 
 
-def teacher(folder: Path) -> dict | None:
-    games = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder.glob("seed_*.json"))]
-    return {"name": "professeur", "goal": goal_of(games), "games": slim(games)} if games else None
+def teacher(games: list[dict]) -> dict | None:
+    """Courbe du professeur sur les étapes de l'élève : chaque partie s'arrête à la dernière."""
+    found = slim(games)
+    for g in found:
+        g["steps"] = g["milestones"].get(IDS[-1], g["steps"])
+    return {"name": "professeur", "goal": IDS[-1], "games": found} if found else None
 
 
 def media(figures: Path, names: list[str]) -> list[dict]:
@@ -90,15 +137,18 @@ def media(figures: Path, names: list[str]) -> list[dict]:
     return []
 
 
-def render(root: Path, reference: str, teacher_data: Path, out: Path,
-           teacher_reports: list[Path] | None = None) -> str:
+def render(root: Path, reference: str, out: Path, teacher_reports: list[Path],
+           previous_reports: list[Path]) -> str:
     found = models(root)
     if not found:
         raise SystemExit("aucune évaluation dans logs/eval/student")
+    games = teacher_games(teacher_reports)
     data = {"milestones": [{"id": k, "label": v} for k, v in LABELS.items()], "models": found,
-            "teacher": teacher(teacher_data), "reference": reference,
+            "teacher": teacher(games), "reference": reference,
             "events": game_events(), "areas": [name for name, _ in AREAS], "goals": len(goals()),
-            "teacherEvents": teacher_events(teacher_reports or []),
+            "run": teacher_run(games), "before": teacher_run(teacher_games(previous_reports)),
+            "stations": [{"id": k, "name": n, "place": p} for k, (n, p) in STATIONS.items()],
+            "versions": versions(DOCS / "teacher_history.json"), "diagrams": diagrams(DOCS / "tableau"),
             "media": media(out.parent, [m["name"] for m in found]), "date": time.strftime("%d/%m/%Y à %H:%M")}
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return re.sub(r"/\*DATA\*/null", lambda _: blob, TEMPLATE.read_text(encoding="utf-8"), count=1)
@@ -106,16 +156,17 @@ def render(root: Path, reference: str, teacher_data: Path, out: Path,
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--reference", default="surge-dag3", help="modèle comparé à l'ouverture")
-    p.add_argument("--teacher-data", type=Path, default=Path("data/student/surge"),
-                   help="parties du professeur (courbe en pointillés)")
     p.add_argument("--teacher-reports", type=Path, nargs="*",
+                   default=[Path("logs/eval/seek-final/report.json")],
+                   help="`pokeblue eval` complets du professeur actuel")
+    p.add_argument("--previous-reports", type=Path, nargs="*",
                    default=[Path("logs/eval/speed-2/report.json")],
-                   help="`pokeblue eval` complets : événements levés par le professeur")
+                   help="ceux de la version à laquelle le comparer")
     p.add_argument("--out", type=Path, default=Path("figures/tableau.html"))
 
 
 def run(args: argparse.Namespace) -> int:
-    page = render(Path("."), args.reference, args.teacher_data, args.out, args.teacher_reports)
+    page = render(Path("."), args.reference, args.out, args.teacher_reports, args.previous_reports)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(page, encoding="utf-8")
     print(f"page : {args.out.resolve()}")

@@ -34,6 +34,11 @@ def test_rocket_hideout_can_be_skipped():
     assert "EVENT_BEAT_GHOST_MAROWAK" in by_status("mandatory")
 
 
+def test_a_fight_that_can_be_lost_is_not_mandatory():
+    """Le Rocket du pont donne la Pépite avant le combat : une partie a battu le Champion sans le vaincre."""
+    assert "EVENT_BEAT_ROUTE24_ROCKET" in by_status("optional") and "EVENT_GOT_NUGGET" in by_status("mandatory")
+
+
 def test_every_event_is_raised_somewhere_in_the_game():
     assert not by_status("unused")
 

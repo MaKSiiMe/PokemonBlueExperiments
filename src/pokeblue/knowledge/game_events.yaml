@@ -40,7 +40,6 @@ story:
   EVENT_BEAT_MT_MOON_EXIT_SUPER_NERD: Battre l'Intello aux fossiles
   EVENT_BEAT_CERULEAN_RIVAL: Battre le rival à Azuria
   EVENT_GOT_NUGGET: Recevoir la Pépite du pont
-  EVENT_BEAT_ROUTE24_ROCKET: Battre le Rocket du pont
   EVENT_BEAT_POKEMON_TOWER_RIVAL: Battre le rival à la Tour
   EVENT_BEAT_SILPH_CO_RIVAL: Battre le rival à Sylphe SARL
   EVENT_BEAT_ROUTE22_RIVAL_2ND_BATTLE: Battre le rival sur la Route 22, avant la Ligue
@@ -57,7 +56,9 @@ skippable:
   EVENT_ROCKET_DROPPED_LIFT_KEY: Faire tomber la Clé Ascenseur
   EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0: Battre le 1er garde de Giovanni
   EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_1: Battre le 2e garde de Giovanni
+  EVENT_ROCKET_HIDEOUT_4_DOOR_UNLOCKED: Ouvrir la porte de Giovanni au Repaire
   EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI: Battre Giovanni au Repaire
+  EVENT_BEAT_ROUTE24_ROCKET: Battre le Rocket du pont
 trainers:
   EVENT_BEAT_VIRIDIAN_GYM_TRAINER_4: beat_viridian_giovanni
   EVENT_BEAT_VIRIDIAN_GYM_TRAINER_5: beat_viridian_giovanni

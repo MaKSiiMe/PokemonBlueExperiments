@@ -1,0 +1,206 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "La route du professeur jusqu'au Champion",
+    "locale": "en",
+    "output": "route.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "badge",
+      "label": "Badges"
+    },
+    {
+      "id": "key",
+      "label": "Ce qui débloque"
+    }
+  ],
+  "mainPath": [
+    "brock",
+    "misty",
+    "cut",
+    "surge",
+    "erika",
+    "flute",
+    "koga",
+    "silph",
+    "sabrina",
+    "blaine",
+    "giovanni",
+    "league"
+  ],
+  "nodes": [
+    {
+      "id": "brock",
+      "lane": "badge",
+      "type": "backend",
+      "label": "1. Pierre",
+      "sublabel": "Argenta",
+      "icon": "flag"
+    },
+    {
+      "id": "misty",
+      "lane": "badge",
+      "type": "backend",
+      "label": "2. Ondine",
+      "sublabel": "Azuria",
+      "icon": "flag"
+    },
+    {
+      "id": "cut",
+      "lane": "key",
+      "type": "database",
+      "label": "CS Coupe",
+      "sublabel": "Océane",
+      "icon": "tool"
+    },
+    {
+      "id": "surge",
+      "lane": "badge",
+      "type": "backend",
+      "label": "3. Major Bob",
+      "sublabel": "Carmin",
+      "icon": "flag"
+    },
+    {
+      "id": "erika",
+      "lane": "badge",
+      "type": "backend",
+      "label": "4. Érika",
+      "sublabel": "Céladopole",
+      "icon": "flag"
+    },
+    {
+      "id": "flute",
+      "lane": "key",
+      "type": "database",
+      "label": "Poké Flûte",
+      "sublabel": "Poképoupée à la Tour",
+      "icon": "tool"
+    },
+    {
+      "id": "koga",
+      "lane": "badge",
+      "type": "backend",
+      "label": "5. Koga",
+      "sublabel": "Parmanie",
+      "icon": "flag"
+    },
+    {
+      "id": "silph",
+      "lane": "key",
+      "type": "database",
+      "label": "Sylphe SARL",
+      "sublabel": "Libère Safrania",
+      "icon": "tool"
+    },
+    {
+      "id": "sabrina",
+      "lane": "badge",
+      "type": "backend",
+      "label": "6. Morgane",
+      "sublabel": "Safrania",
+      "icon": "flag"
+    },
+    {
+      "id": "blaine",
+      "lane": "badge",
+      "type": "backend",
+      "label": "7. Auguste",
+      "sublabel": "Cramois'Île",
+      "icon": "flag"
+    },
+    {
+      "id": "giovanni",
+      "lane": "badge",
+      "type": "backend",
+      "label": "8. Giovanni",
+      "sublabel": "Jadielle",
+      "icon": "flag"
+    },
+    {
+      "id": "league",
+      "lane": "badge",
+      "type": "frontend",
+      "label": "Champion",
+      "sublabel": "Plateau Indigo",
+      "icon": "success"
+    }
+  ],
+  "edges": [
+    {
+      "id": "r0",
+      "from": "brock",
+      "to": "misty",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r1",
+      "from": "misty",
+      "to": "cut",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r2",
+      "from": "cut",
+      "to": "surge",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r3",
+      "from": "surge",
+      "to": "erika",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r4",
+      "from": "erika",
+      "to": "flute",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r5",
+      "from": "flute",
+      "to": "koga",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r6",
+      "from": "koga",
+      "to": "silph",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r7",
+      "from": "silph",
+      "to": "sabrina",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r8",
+      "from": "sabrina",
+      "to": "blaine",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r9",
+      "from": "blaine",
+      "to": "giovanni",
+      "variant": "emphasis"
+    },
+    {
+      "id": "r10",
+      "from": "giovanni",
+      "to": "league",
+      "variant": "emphasis"
+    }
+  ]
+}
