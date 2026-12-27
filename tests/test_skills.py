@@ -402,3 +402,12 @@ def test_training_walk_breaks_its_rhythm():
     skill.start(Goal("train", {"map": "MT_MOON_B2F", "until_level": 21}), here)
     buttons = [skill.act(here) for _ in range(2 * PACES_PER_PAUSE)]
     assert buttons.count(None) == 2
+
+
+def test_a_is_not_pressed_while_the_start_menu_is_drawn(monkeypatch):
+    """Pris pour un texte, le menu à moitié dessiné recevait un A : Pokédex, puis 120 actions perdues."""
+    skill = BaseSkill()
+    skill.start(Goal("field_move"), state())
+    wanted = iter(["start", "a", "a"])
+    monkeypatch.setattr(skill, "_act", lambda _: next(wanted))
+    assert [skill.act(state()) for _ in range(3)] == ["start", None, "a"]
