@@ -336,6 +336,7 @@ milestones:
     requires: {milestones: [wake_snorlax]}
     target: {map: FUCHSIA_GYM, trainer: {class: KOGA, party: 1}}
     completes_when: {events: [EVENT_BEAT_KOGA], badges: [SOULBADGE]}
+    recommended_level: 40       # 43, son niveau : 600 actions de plus, sans moins de défaites (18 parties)
 
   - id: get_hm03_surf
     description: Trouver la CS03 Surf au fond du Parc Safari (entrée ¥500)
