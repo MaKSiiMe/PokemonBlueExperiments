@@ -17,6 +17,9 @@ NUM_USED_STAT_MODS = sym.MOD_EVASION + 1
 # wSpriteStateData2 MAPY/MAPX valent la coordonnée + 4 (object_event : `db \2 + 4`,
 # macros/scripts/maps.asm).
 SPRITE_MAP_COORD_OFFSET = 4
+SPRITE_NOT_SHOWN = 0xFF          # IMAGEINDEX d'un sprite qui n'est pas affiché
+SPRITE_FACING_OFFSET = (sym.W_SPRITE_PLAYER_STATE_DATA1_FACING_DIRECTION
+                        - sym.W_SPRITE_PLAYER_STATE_DATA1)
 # Directions de la manette (bits B_PAD_* de hardware.inc), pour wJoyIgnore.
 PAD_DIRECTIONS = sum(1 << getattr(sym, f"B_PAD_{d}") for d in ("UP", "DOWN", "LEFT", "RIGHT"))
 
@@ -121,6 +124,9 @@ class Battle:
     player_party_index: int      # wPlayerMonNumber : Pokémon de l'équipe au combat
     enemy_party_count: int       # wEnemyPartyCount (combats de dresseur)
     player_disabled_slot: int = -1   # attaque sous Entrave (wPlayerDisabledMove, quartet haut − 1)
+    player_volatile: int = 0         # wPlayerBattleStatus1-3 (24 bits) : confusion, Vampigraine…
+    enemy_volatile: int = 0          # wEnemyBattleStatus1-3
+    trainer_class: int = 0           # wTrainerClass (combats de dresseur)
 
     @property
     def is_wild(self) -> bool:
@@ -185,6 +191,33 @@ def _read_sprites(mem: MemorySnapshot) -> tuple[tuple[int, int, int], ...]:
     return tuple(sprites)
 
 
+@dataclass(frozen=True, slots=True)
+class VisibleSprite:
+    """Personnage ou objet affiché : PNJ, dresseur, Pokéball au sol, rocher, Ronflex."""
+
+    x: int
+    y: int
+    picture: int                 # wSpriteStateData1 PICTUREID (constants/sprite_constants.asm)
+    facing: int                  # SPRITE_FACING_*
+
+
+def _read_visible_sprites(mem: MemorySnapshot) -> tuple[VisibleSprite, ...]:
+    """Sprites réellement affichés. Un sprite hors de l'écran, masqué ou couvert par une
+    boîte de texte a l'image $ff (engine/overworld/movement.asm, CheckSpriteAvailability)."""
+    visible = []
+    for slot in range(1, sym.NUM_SPRITESTATEDATA_STRUCTS):
+        data1 = sym.W_SPRITE_STATE_DATA1 + slot * sym.SPRITESTATEDATA1_LENGTH
+        data2 = sym.W_SPRITE_STATE_DATA2 + slot * sym.SPRITESTATEDATA2_LENGTH
+        picture = mem[data1 + sym.SPRITESTATEDATA1_PICTUREID]
+        if picture and mem[data1 + sym.SPRITESTATEDATA1_IMAGEINDEX] != SPRITE_NOT_SHOWN:
+            visible.append(VisibleSprite(
+                x=mem[data2 + sym.SPRITESTATEDATA2_MAPX] - SPRITE_MAP_COORD_OFFSET,
+                y=mem[data2 + sym.SPRITESTATEDATA2_MAPY] - SPRITE_MAP_COORD_OFFSET,
+                picture=picture,
+                facing=mem[data1 + SPRITE_FACING_OFFSET]))
+    return tuple(visible)
+
+
 # ── État complet ──────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True, slots=True)
@@ -219,6 +252,14 @@ class GameState:
     window_y: int                        # hWY
     joy_ignore: int                      # wJoyIgnore (boutons ignorés pendant les scripts)
     status_flags4: int = 0               # wStatusFlags4 (ex. BIT_GOT_LAPRAS)
+    visible_sprites: tuple[VisibleSprite, ...] = ()
+    tileset: int = 0                     # wCurMapTileset
+    last_blackout_map: int = 0           # wLastBlackoutMap : où l'on revient après un K.O.
+    towns_visited: int = 0               # wTownVisitedFlag (destinations de Vol)
+    repel_steps: int = 0                 # wRepelRemainingSteps
+    safari_steps: int = 0                # wSafariSteps
+    safari_balls: int = 0                # wNumSafariBalls
+    box_count: int = 0                   # wBoxCount : Pokémon dans la boîte du PC
 
     @classmethod
     def from_memory(cls, mem: MemorySnapshot) -> GameState:
@@ -235,6 +276,9 @@ class GameState:
                 player_party_index=mem[sym.W_PLAYER_MON_NUMBER],
                 enemy_party_count=mem[sym.W_ENEMY_PARTY_COUNT],
                 player_disabled_slot=(mem[sym.W_PLAYER_DISABLED_MOVE] >> 4) - 1,
+                player_volatile=_u24(mem.read(sym.W_PLAYER_BATTLE_STATUS1, 3)),
+                enemy_volatile=_u24(mem.read(sym.W_ENEMY_BATTLE_STATUS1, 3)),
+                trainer_class=mem[sym.W_TRAINER_CLASS],
             )
         return cls(
             map_id=mem[sym.W_CUR_MAP],
@@ -265,6 +309,14 @@ class GameState:
             window_y=mem[sym.H_WY],
             joy_ignore=mem[sym.W_JOY_IGNORE],
             status_flags4=mem[sym.W_STATUS_FLAGS4],
+            visible_sprites=_read_visible_sprites(mem),
+            tileset=mem[sym.W_CUR_MAP_TILESET],
+            last_blackout_map=mem[sym.W_LAST_BLACKOUT_MAP],
+            towns_visited=decode_flags(mem.read(sym.W_TOWN_VISITED_FLAG, 2)),
+            repel_steps=mem[sym.W_REPEL_REMAINING_STEPS],
+            safari_steps=mem.u16(sym.W_SAFARI_STEPS),
+            safari_balls=mem[sym.W_NUM_SAFARI_BALLS],
+            box_count=mem[sym.W_BOX_COUNT],
         )
 
     # ── Requêtes ──────────────────────────────────────────────────────────────

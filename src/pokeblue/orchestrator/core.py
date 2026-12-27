@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pokeblue.knowledge.gen1_data import MAPS
+from pokeblue.knowledge.maps import load_map
 from pokeblue.orchestrator.strategy import Strategy
 from pokeblue.skills.base import BaseSkill, Button, Goal, SkillStatus
 from pokeblue.skills.battle import BattlePolicy, BattleSkill
@@ -31,7 +32,7 @@ from pokeblue.skills.dialog import DialogSkill, dialog_button
 from pokeblue.skills.field import HealSkill, TrainSkill
 from pokeblue.skills.menus import BuySkill, FieldMoveSkill, TeachMoveSkill, UseItemSkill
 from pokeblue.skills.navigation import NavigationSkill
-from pokeblue.skills.puzzles import TrashCanSkill
+from pokeblue.skills.puzzles import TrashCanMemory, TrashCanSkill
 from pokeblue.state.game_state import GameState
 from pokeblue.state.mode_detector import Mode, detect_mode
 
@@ -86,10 +87,11 @@ class Orchestrator:
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
+        self.cans = TrashCanMemory()          # tenue à jour même quand un autre joue (DAgger)
         self.skills: dict[str, BaseSkill] = {
             "navigate": NavigationSkill(), "heal": HealSkill(), "train": TrainSkill(),
             "dialog": DialogSkill(), "wander": WanderSkill(self.rng),
-            "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(), "buy": BuySkill(),
+            "teach": TeachMoveSkill(), "trash_cans": TrashCanSkill(self.cans), "buy": BuySkill(),
             "use_item": UseItemSkill(),
         }
         self.field_move = FieldMoveSkill()
@@ -115,6 +117,7 @@ class Orchestrator:
 
     def step(self, state: GameState) -> Button | None:
         self.steps += 1
+        self.cans.update(state)
         mode = detect_mode(state)
 
         if state.battle is not None:
@@ -123,8 +126,8 @@ class Orchestrator:
             self.in_battle = False
             self.decision_point = True
 
-        if mode is Mode.TRANSITION:
-            return None
+        if mode is Mode.TRANSITION or not load_map(MAPS[state.map_id].name).in_bounds(state.x, state.y):
+            return None                       # changement de carte : coordonnées pas encore à jour
         if self.sub is not None:
             return self._sub_step(state)
         if mode is Mode.OVERWORLD and not state.scripted and (

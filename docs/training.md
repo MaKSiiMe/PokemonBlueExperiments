@@ -257,6 +257,44 @@ L'élève joue seul de l'écran titre jusqu'à Ondine. Évaluation sur les grain
   modèle à l'évaluation.
 - Nouveau blocage : entre la Rocket d'Azuria et le rival de l'Océane (15/32).
 
+### Observation complète et professeur corrigé (26/12)
+
+L'élève voit tout ce qu'un joueur voit (`student/obs.py`, 1 741 valeurs plus l'écran) :
+personnages et objets affichés, objets déjà ramassés, espèces et attaques, baisses de
+stats, et les poubelles de Carmin encore possibles, placées à l'écran. Rien ne vient du
+script.
+
+| Élève seul, 64 graines vierges (1400-1463) | Pierre | Ondine | Coupe | Major Bob |
+|---|---|---|---|---|
+| `surge-dag3`, meilleur modèle précédent | 56 | 55 | 23 | 20 |
+| **`full-dag1`** | **63** | **62** | **58** | **57** |
+
+Écart sur Major Bob : 31 % contre 89 %, p ≈ 10⁻¹¹ (test exact de Fisher).
+
+Étapes, avec le score sur Major Bob :
+
+1. **Observation seule** (`full-obs`, graines 600-631 et 1100-1131) : 29/64 contre 26/64
+   avant, 15/64 pour un témoin réentraîné sans elle. L'Océane ne bloque plus (46/46).
+2. **Professeur corrigé, mémoire des poubelles par numéro** (`fixed-teacher`, 96 parties) :
+   43/96 contre 34/96, écart non démontré.
+3. **Dernier bug du professeur, poubelles à l'écran et 64 parties DAgger** (`full-dag1`) :
+   57/64 contre 20/64. Ces trois changements ont été faits ensemble : leur part
+   respective n'est pas mesurée.
+
+Rejouer les parties perdues avec l'avis du professeur à chaque pas a montré que l'élève
+copiait des défauts du **professeur** :
+
+- Forêt de Jade : A sans fin sur l'Antidote déjà ramassé (79 000 exemples, 190 parties) ;
+- sac en combat : descente sans fin quand la ligne « S.S.TICKET » n'était pas reconnue ;
+- Azuria, derrière la maison cambriolée : va-et-vient sur le trou du mur (32 500 exemples).
+
+`student-reencode --relabel` rejoue les parties enregistrées et refait les étiquettes avec
+le professeur actuel. Un accord de 99 % entre l'élève et le professeur dans une partie
+bloquée désigne le professeur, pas l'élève.
+
+Reproduire : `scripts/student_fixed_teacher.sh`, puis `scripts/student_full_dagger.sh`.
+Les 7 défaites restantes sont dispersées (Azuria surtout) et pas encore analysées.
+
 ## Comparaison des récompenses (20/12)
 
 `scripts/compare_rewards.sh` : 4 variantes × 2 graines × 75 000 décisions sur la

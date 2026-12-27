@@ -9,6 +9,7 @@ validation) est gardé dans `<out>/model.pt`, l'historique dans `metrics.json`.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -16,7 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from pokeblue.state.mode_detector import Mode
-from pokeblue.student.obs import BUTTONS, MODES, N_ACTIONS, NOOP
+from pokeblue.student.obs import BUTTONS, MODES, N_ACTIONS, NOOP, V2_SIZE, VEC_SIZE
 
 ACTION_NAMES = (*BUTTONS, "noop")
 # Colonnes de `vec` (obs.encode) : x, y, 4 orientations, puis le mode et l'état scripté.
@@ -32,12 +33,13 @@ class StudentTrainConfig:
     out: str = "runs/student/brock-bc"
     epochs: int = 10
     batch_size: int = 1024
-    learning_rate: float = 3e-4
+    learning_rate: float = 3e-4      # au début, puis décroissance en cosinus jusqu'à 0
     weight_decay: float = 1e-4
     device: str = "cuda"
     only_success: bool = True
     init: str | None = None           # reprendre un modèle (DAgger)
-    files_per_chunk: int = 24         # parties chargées à la fois (mémoire vive bornée)
+    files_per_chunk: int = 12         # parties chargées à la fois (mémoire vive bornée)
+    old_obs: bool = False             # témoin : observation d'avant obs.FULL, mêmes données
 
 
 def episode_files(dirs: list[str], seeds: list[int], only_success: bool = True) -> list[Path]:
@@ -127,16 +129,24 @@ def evaluate(model, data: dict, device: str, batch: int = 4096) -> dict:
                            for a in range(N_ACTIONS)}}
 
 
-def extend(weights: dict, vec_size: int) -> dict:
-    """Modèle d'avant les EXTRAS : les nouvelles entrées partent d'un poids nul, le modèle
-    joue donc exactement comme avant tant qu'il n'a pas appris à s'en servir."""
+# Couches dont l'entrée grandit avec l'observation (dimension 1 des poids).
+GROWING = ("state.0.weight", "conv.0.weight", "trunk.0.weight")
+
+
+def extend(weights: dict, model) -> dict:
+    """Poids d'un modèle à l'observation plus courte, adaptés à `model` : les nouvelles
+    entrées partent d'un poids nul (elles sont toujours ajoutées à la fin), le modèle joue
+    donc exactement comme avant tant qu'il n'a pas appris à s'en servir."""
     import torch as th
 
-    old = weights["state.0.weight"]
-    missing = vec_size - old.shape[1]
-    if missing <= 0:
-        return weights
-    return weights | {"state.0.weight": th.cat([old, old.new_zeros(old.shape[0], missing)], dim=1)}
+    target = model.state_dict()
+    out = target | weights                                  # nouveaux plongements : ceux de `model`
+    for name in GROWING:
+        old = weights[name]
+        missing = target[name].shape[1] - old.shape[1]
+        if missing > 0:
+            out[name] = th.cat([old, old.new_zeros(old.shape[0], missing, *old.shape[2:])], dim=1)
+    return out
 
 
 def train(config: StudentTrainConfig) -> Path:
@@ -154,9 +164,9 @@ def train(config: StudentTrainConfig) -> Path:
     print(f"imitation : {len(train_files)} parties d'entraînement (lues par morceaux de "
           f"{config.files_per_chunk}), {len(val_data['labels'])} exemples de validation "
           f"({device})", flush=True)
-    model = StudentNet().to(device)
+    model = StudentNet(vec_size=V2_SIZE if config.old_obs else VEC_SIZE).to(device)
     if config.init:
-        model.load_state_dict(extend(th.load(config.init, map_location=device), model.vec_size))
+        model.load_state_dict(extend(th.load(config.init, map_location=device), model))
     optimizer = th.optim.AdamW(model.parameters(), lr=config.learning_rate,
                                weight_decay=config.weight_decay)
     rng = np.random.default_rng(0)
@@ -164,7 +174,13 @@ def train(config: StudentTrainConfig) -> Path:
     for epoch in range(config.epochs):
         t0 = time.perf_counter()
         seen, train_probe = 0, None
-        for chunk in iter_chunks(train_files, rng, config.files_per_chunk):
+        chunks = -(-len(train_files) // config.files_per_chunk)
+        for c, chunk in enumerate(iter_chunks(train_files, rng, config.files_per_chunk)):
+            # Les parties arrivent par morceaux : à pas constant, le modèle gardé dépend des
+            # dernières lues (perte de validation en dents de scie, 26/12).
+            progress = (epoch + c / chunks) / config.epochs
+            for group in optimizer.param_groups:
+                group["lr"] = config.learning_rate * (1 + math.cos(math.pi * progress)) / 2
             if train_probe is None:
                 train_probe = {k: v[:50_000] for k, v in chunk.items()}
             for idx in _batches(len(chunk["labels"]), config.batch_size, rng):

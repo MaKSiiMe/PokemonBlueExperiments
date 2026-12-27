@@ -182,6 +182,21 @@ def _db_table(path: Path, consts: AsmConstants, label: str, columns: int | None 
     return rows
 
 
+def _warp_carpets(root: Path, consts: AsmConstants) -> dict[str, list[int]]:
+    """data/tilesets/warp_carpet_tile_ids.asm : tuiles qui, devant un joueur posé sur un
+    warp, le déclenchent (IsWarpTileInFrontOfPlayer), par direction."""
+    carpets, direction = {}, None
+    for line in _outside_macros(root / "data/tilesets/warp_carpet_tile_ids.asm"):
+        m = re.fullmatch(r"\.Facing(Down|Up|Left|Right)WarpTiles:", line)
+        if m:
+            direction = m.group(1).lower()
+        elif direction and (args := macro_args(line, "warp_carpet_tiles")) is not None:
+            carpets[direction] = [consts.eval(a) for a in args]
+    if len(carpets) != 4:
+        raise AsmError("warp_carpet_tile_ids.asm : quatre directions attendues")
+    return carpets
+
+
 def _movement_rules(root: Path, consts: AsmConstants, tileset_by_id: dict[int, str]) -> dict:
     facing = {consts[f"SPRITE_FACING_{d}"]: d.lower() for d in ("DOWN", "UP", "LEFT", "RIGHT")}
     ledges = [
@@ -201,6 +216,7 @@ def _movement_rules(root: Path, consts: AsmConstants, tileset_by_id: dict[int, s
         "ledges": ledges,
         "tile_pair_collisions": pairs,
         "water_tilesets": water_tilesets,
+        "warp_carpets": _warp_carpets(root, consts),
         **ENGINE_RULES,
     }
 
