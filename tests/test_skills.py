@@ -29,6 +29,7 @@ from pokeblue.orchestrator.strategy import (
 from pokeblue.skills.base import BaseSkill, Goal, SkillStatus
 from pokeblue.skills.battle import BattleSkill, ScriptedBattlePolicy, best_move_index, move_score
 from pokeblue.skills.dialog import dialog_button
+from pokeblue.skills.field import PACES_PER_PAUSE, TrainSkill
 from pokeblue.skills.menu_reader import read_menu
 from pokeblue.skills.menus import bag_button, item_label, quick_options
 from pokeblue.skills.moves import crit_factor, move_power, slot_to_forget, worth_learning
@@ -385,3 +386,19 @@ def test_orchestrator_waits_while_the_map_is_changing():
     """La carte change une image avant les coordonnées : décider là faisait planter."""
     s = state(party=[mon(hp=5)], map_id=MAP_IDS["CERULEAN_TRASHED_HOUSE"], x=30, y=30)
     assert Orchestrator(Strategy()).step(s) is None
+
+
+def test_only_way_is_retried_after_a_refused_step():
+    """Le pont de la Route 24, dresseur battu à côté : un pas refusé ne ferme pas le passage."""
+    nav = NavigationSkill()
+    here = state(map_id=MAP_IDS["ROUTE_24"], x=10, y=25, sprites=((1, 11, 25), (2, 10, 28)))
+    nav.start(Goal("navigate", {"map": "BILLS_HOUSE"}), here)
+    assert [nav.act(here) for _ in range(8)] == ["up"] * 8
+
+
+def test_training_walk_breaks_its_rhythm():
+    skill = TrainSkill()
+    here = state(map_id=MAP_IDS["MT_MOON_B2F"], x=12, y=8)
+    skill.start(Goal("train", {"map": "MT_MOON_B2F", "until_level": 21}), here)
+    buttons = [skill.act(here) for _ in range(2 * PACES_PER_PAUSE)]
+    assert buttons.count(None) == 2

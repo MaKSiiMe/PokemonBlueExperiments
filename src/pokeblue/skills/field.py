@@ -132,6 +132,9 @@ def cave_squares(state: GameState, map_name: str) -> list[tuple[int, int]]:
             if (x, y) not in exits and data.tile(x, y) in floor and nav.enterable(grid, x, y)]
 
 
+PACES_PER_PAUSE = 40
+
+
 class TrainSkill(Navigating, BaseSkill):
     """Arpenter l'herbe (ou le sol d'une grotte) d'une carte jusqu'à ce que l'équipe atteigne `until_level`.
 
@@ -151,7 +154,7 @@ class TrainSkill(Navigating, BaseSkill):
         self.graph = Navigator.from_state(state)
         if not self.squares:
             self.fail(f"pas de Pokémon sauvages à pied sur {goal['map']}")
-        self.toggle = 0
+        self.toggle = self.paces = 0
 
     def _act(self, state: GameState) -> Button | None:
         if detect_mode(state) is not Mode.OVERWORLD or state.scripted:
@@ -171,7 +174,12 @@ class TrainSkill(Navigating, BaseSkill):
         return button
 
     def _pace(self, here) -> Button:
-        """Aller-retour entre deux cases voisines (sans buter contre un dénivelé de grotte)."""
+        """Aller-retour entre deux cases voisines (sans buter contre un dénivelé de grotte).
+        Une pause de temps en temps : un rythme parfaitement régulier peut se caler sur le
+        générateur aléatoire du jeu et ne plus déclencher aucune rencontre."""
+        self.paces += 1
+        if self.paces % PACES_PER_PAUSE == 0:
+            return None
         self.toggle ^= 1
         around = set(self.graph.neighbors(here))
         options = [d for d, (dx, dy) in DIRECTIONS.items() if (here.x + dx, here.y + dy) in self.squares
