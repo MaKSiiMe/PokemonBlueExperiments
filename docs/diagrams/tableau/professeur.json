@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Comment le professeur choisit un bouton",
+    "locale": "en",
+    "output": "professeur.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "game",
+      "type": "external",
+      "icon": "terminal",
+      "label": "Pokémon Bleu",
+      "sublabel": "Émulateur PyBoy"
+    },
+    {
+      "id": "state",
+      "type": "backend",
+      "icon": "eye",
+      "label": "État du jeu",
+      "sublabel": "Mémoire + écran"
+    },
+    {
+      "id": "orch",
+      "type": "backend",
+      "icon": "brain",
+      "label": "Chef d'orchestre",
+      "sublabel": "Un pas par action"
+    },
+    {
+      "id": "strategy",
+      "type": "backend",
+      "icon": "flag",
+      "label": "Stratégie",
+      "sublabel": "Soin, achats, niveau"
+    },
+    {
+      "id": "knowledge",
+      "type": "database",
+      "label": "Connaissances",
+      "sublabel": "Cartes, types, étapes"
+    },
+    {
+      "id": "nav",
+      "type": "frontend",
+      "icon": "globe",
+      "label": "Déplacement",
+      "sublabel": "Vélo, Vol, Surf"
+    },
+    {
+      "id": "battle",
+      "type": "frontend",
+      "icon": "active",
+      "label": "Combat",
+      "sublabel": "Attaque, objet"
+    },
+    {
+      "id": "menus",
+      "type": "frontend",
+      "icon": "tool",
+      "label": "Menus",
+      "sublabel": "Boutique, CT, soin"
+    }
+  ],
+  "connections": [
+    {
+      "id": "read",
+      "from": "game",
+      "to": "state",
+      "label": "Lecture",
+      "variant": "emphasis"
+    },
+    {
+      "id": "step",
+      "from": "state",
+      "to": "orch",
+      "label": "État",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ask",
+      "from": "orch",
+      "to": "strategy",
+      "label": "Quel but ?"
+    },
+    {
+      "id": "facts",
+      "from": "knowledge",
+      "to": "strategy",
+      "label": "Étapes"
+    },
+    {
+      "id": "graph",
+      "from": "knowledge",
+      "to": "nav",
+      "label": "Cartes"
+    },
+    {
+      "id": "gonav",
+      "from": "orch",
+      "to": "nav",
+      "label": "But",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gobat",
+      "from": "orch",
+      "to": "battle",
+      "label": "En combat",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gomen",
+      "from": "orch",
+      "to": "menus",
+      "label": "But",
+      "variant": "emphasis"
+    },
+    {
+      "id": "press",
+      "from": "orch",
+      "to": "game",
+      "label": "Bouton",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Une action = un bouton",
+      "items": [
+        "Appuyé 0,4 s, puis le jeu est relu.",
+        "Environ 44 000 fois par partie."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Nouveau le 27/12",
+      "items": [
+        "Combat les dresseurs qui rapportent plus que l'herbe.",
+        "Recharge ses PP avant un champion."
+      ]
+    }
+  ]
+}

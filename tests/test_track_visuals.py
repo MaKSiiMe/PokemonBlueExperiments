@@ -139,8 +139,8 @@ def test_dashboard_page_embeds_the_evaluations(tmp_path):
     won = {"seed": 2, "steps": 9000, "success": True, "milestones": {"get_starter": 200, "beat_brock": 9000}}
     (evals / "vieux.json").write_text(json.dumps([lost]))
     (evals / "neuf-1-2.json").write_text(json.dumps([lost, won]))
-    page = render(tmp_path, "vieux", tmp_path / "absent", tmp_path / "figures/tableau.html")
+    page = render(tmp_path, "vieux", tmp_path / "figures/tableau.html", [tmp_path / "absent.json"], [])
     data = json.loads(page.split("const DATA = ")[1].split(";\nconst NS")[0])
     found = {m["name"]: m for m in data["models"]}
     assert len(found["neuf"]["games"]) == 2 and found["neuf"]["goal"] == "beat_brock"
-    assert found["vieux"]["goal"] == "beat_brock" and data["teacher"] is None and data["media"] == []
+    assert found["vieux"]["goal"] == "beat_brock" and data["teacher"] is data["run"] is None and data["media"] == []

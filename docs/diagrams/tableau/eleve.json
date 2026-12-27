@@ -1,0 +1,149 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Comment l'élève apprend",
+    "locale": "en",
+    "output": "eleve.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "teach",
+      "label": "Professeur"
+    },
+    {
+      "id": "data",
+      "label": "Parties"
+    },
+    {
+      "id": "stud",
+      "label": "Élève"
+    }
+  ],
+  "mainPath": [
+    "play",
+    "record",
+    "imitate",
+    "alone",
+    "score"
+  ],
+  "nodes": [
+    {
+      "id": "play",
+      "lane": "teach",
+      "type": "backend",
+      "label": "Professeur scripté",
+      "sublabel": "Joue des parties",
+      "icon": "brain"
+    },
+    {
+      "id": "label",
+      "lane": "teach",
+      "type": "backend",
+      "label": "Correction",
+      "sublabel": "Son bouton, à chaque pas",
+      "icon": "edit"
+    },
+    {
+      "id": "record",
+      "lane": "data",
+      "type": "database",
+      "label": "Parties notées",
+      "sublabel": "Écran + bouton"
+    },
+    {
+      "id": "imitate",
+      "lane": "stud",
+      "type": "frontend",
+      "label": "Imitation",
+      "sublabel": "1,4 M de paramètres",
+      "icon": "ai"
+    },
+    {
+      "id": "alone",
+      "lane": "stud",
+      "type": "frontend",
+      "label": "Joue seul",
+      "sublabel": "Parties jamais vues",
+      "icon": "start"
+    },
+    {
+      "id": "score",
+      "lane": "stud",
+      "type": "backend",
+      "label": "Étapes atteintes",
+      "sublabel": "Mesurées sur 64 parties",
+      "icon": "success"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "play",
+      "to": "record",
+      "variant": "emphasis",
+      "label": "réussies"
+    },
+    {
+      "id": "e2",
+      "from": "record",
+      "to": "imitate",
+      "variant": "emphasis",
+      "label": "apprend"
+    },
+    {
+      "id": "e3",
+      "from": "imitate",
+      "to": "alone",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e4",
+      "from": "alone",
+      "to": "score",
+      "variant": "emphasis",
+      "label": "mesure"
+    },
+    {
+      "id": "e5",
+      "from": "alone",
+      "to": "label",
+      "variant": "dashed",
+      "label": "ses erreurs",
+      "role": "branch"
+    },
+    {
+      "id": "e6",
+      "from": "label",
+      "to": "record",
+      "variant": "dashed",
+      "label": "corrigées",
+      "role": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Rien du script",
+      "items": [
+        "L'élève ne voit ni l'objectif ni le chemin.",
+        "Il choisit entre 9 actions."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "La boucle en pointillés",
+      "items": [
+        "L'élève joue, le professeur corrige.",
+        "Puis il réapprend de zéro."
+      ]
+    }
+  ]
+}

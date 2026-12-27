@@ -96,6 +96,7 @@ SKIPPABLE = {
     "EVENT_ROCKET_DROPPED_LIFT_KEY": "Faire tomber la Clé Ascenseur",
     "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_0": "Battre le 1er garde de Giovanni",
     "EVENT_BEAT_ROCKET_HIDEOUT_4_TRAINER_1": "Battre le 2e garde de Giovanni",
+    "EVENT_ROCKET_HIDEOUT_4_DOOR_UNLOCKED": "Ouvrir la porte de Giovanni au Repaire",
     "EVENT_BEAT_ROCKET_HIDEOUT_GIOVANNI": "Battre Giovanni au Repaire",
     # La Pépite est donnée avant le combat : on peut le perdre, le Rocket n'arrête plus (Route24.asm).
     "EVENT_BEAT_ROUTE24_ROCKET": "Battre le Rocket du pont",
