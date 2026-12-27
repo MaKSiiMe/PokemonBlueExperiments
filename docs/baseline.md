@@ -23,11 +23,11 @@ Une version apprise d'un skill garde ce contrat : l'orchestrateur ne change pas.
 
 | skill | fichier | rôle |
 |---|---|---|
-| `NavigationSkill` | `skills/navigation.py` | plus court chemin sur les grilles de la Phase 2 (warps, connexions, corniches, PNJ en direct), replanification, contournement d'un PNJ qui bloque, sortie d'un warp sur lequel on vient d'arriver, aborder un objet (y compris par-dessus un comptoir), demande de Coupe/Surf |
-| `BattleSkill` | `skills/battle.py` | attaque = multiplicateur de type Gen 1 × puissance × STAB × précision × rapport de stats, PP et Entrave pris en compte ; Potion sous un seuil ; fuite des combats sauvages inutiles ou mal engagés ; nouvelle attaque apprise si elle bat la plus faible |
+| `NavigationSkill` | `skills/navigation.py` | plus court chemin sur les grilles de la Phase 2 (warps, connexions, corniches, PNJ en direct), replanification, contournement d'un PNJ qui bloque, sortie d'un warp sur lequel on vient d'arriver, aborder un objet (y compris par-dessus un comptoir), demande de Coupe/Surf/Force ; portes à Carte Magnétique ou à quiz, rochers poussés jusqu'à leur interrupteur, barrières du Manoir, trous |
+| `BattleSkill` | `skills/battle.py` | attaque = multiplicateur de type Gen 1 × puissance × STAB × précision × rapport de stats, PP et Entrave pris en compte ; soin avant le coup qui mettrait K.O. (plus gros coup déjà reçu de cet adversaire), avec l'objet le moins fort qui suffit ; changement si un remplaçant est nettement mieux placé ; Ball sur l'espèce visée par l'objectif ; fuite des combats sauvages inutiles ou mal engagés ; nouvelle attaque apprise si elle bat la plus faible |
 | `DialogSkill` / `dialog_button` | `skills/dialog.py` | A sur les textes ; OUI sauf surnom ; SOIGNER chez l'infirmière ; B sur un menu inattendu |
-| `HealSkill`, `TrainSkill` | `skills/field.py` | Centre Pokémon le plus proche ; allers-retours dans l'herbe jusqu'au niveau visé |
-| `TeachMoveSkill`, `FieldMoveSkill`, `BuySkill` | `skills/menus.py` | apprendre une CS (oubli de l'attaque la moins utile), utiliser Coupe depuis le menu Équipe, acheter des potions |
+| `HealSkill`, `TrainSkill` | `skills/field.py` | Centre Pokémon le plus proche ; allers-retours dans l'herbe (ou une grotte) jusqu'au niveau visé |
+| `TeachMoveSkill`, `FieldMoveSkill`, `BuySkill`, `MedicineSkill` | `skills/menus.py` | apprendre une CS ou une CT (oubli de l'attaque la moins utile, jamais d'une CS), utiliser Coupe/Surf/Force depuis le menu Équipe, vendre et acheter, soigner avec le sac hors combat |
 | `TrashCanSkill` | `skills/puzzles.py` | énigme des poubelles de Carmin, résolue « en joueur informé » (table `GymTrashCans` de pokered, jamais les index cachés en RAM) |
 
 Les menus sont lus à l'écran (`skills/menu_reader.py` : curseur ▶, options alignées,
@@ -38,17 +38,27 @@ texte décodé par la charmap pokered), jamais pilotés par des séquences aveug
 Règles, dans l'ordre, réévaluées à chaque point de décision :
 
 1. équipe vide → jalon courant (le starter) ;
-2. PV de l'équipe sous 50 %, Pokémon K.O. ou plus de PP offensifs → Centre Pokémon ;
-3. CS dans le sac + badge → l'apprendre ; moins de 3 potions et ≥ 1500 ¥ → boutique la
-   plus proche qui en vend (inventaires extraits de `data/items/marts.asm`) ;
+2. dans les salles de la Ligue (sans retour) → Rappel ou soin du sac entre deux combats ;
+   ailleurs, PV d'un combattant sous 50 %, Pokémon K.O. ou moins de 3 PP offensifs →
+   infirmière la plus proche **à qui l'on peut parler** (seuil relevé à 90 % juste avant
+   un combat de jalon si elle est à moins de 60 cases) ;
+3. CS dans le sac + badge, ou Tonnerre pour Électhor → l'apprendre ; réserve de soins
+   entamée → boutique la plus proche qui en vend (`data/items/marts.asm`), en vendant ce
+   que l'agent n'utilise jamais ; avant la Ligue : 3 Rappels et jusqu'à 20 Guérisons ;
 4. niveau maximal sous le niveau conseillé du jalon (`required_level`) → entraînement
-   sur l'herbe atteignable la plus proche dont les sauvages ne sont pas trop forts ;
+   dans l'herbe atteignable la plus proche dont les sauvages ne sont pas trop forts, ou
+   dans une grotte si l'herbe est derrière une barrière refermée ;
 5. sinon → objectif du jalon : champ `approach` / `steps` de `progression.yaml` (case
    de déclenchement d'un script relevée dans `scripts/*.asm`, objet à aborder, skill
    dédié), ou par défaut parler au dresseur ciblé, ou entrer dans la carte cible.
 
 Le choix du starter (Bulbizarre, efficace contre Pierre et Ondine et capable d'apprendre
 Coupe) est une décision de la baseline, écrite dans `progression.yaml`.
+
+L'équipe tient en trois Pokémon, tous reçus ou capturés sur le trajet : le starter ;
+Lokhlass (offert à Sylphe SARL), qui ne sert qu'à Surf et Force ; Électhor (Centrale,
+niveau 50), pris avec la Master Ball du président de Sylphe et qui apprend la CT24 de
+Major Bob. Avec le starter seul, 4 parties sur 6 restaient bloquées devant Auguste.
 
 ### Orchestrateur — `pokeblue/orchestrator/core.py`
 
