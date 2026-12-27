@@ -64,15 +64,17 @@ def test_forced_switch_mask_only_switches():
     assert [a for a, ok in enumerate(mask) if ok] == [SWITCH_ACTIONS[1]]
 
 
-def test_scripted_policy_heals_then_flees_then_attacks():
+def test_scripted_policy_heals_then_flees_then_switches_or_attacks():
     policy = ScriptedBattlePolicy()
     low = battle_state(player_hp=5, bag=[(ITEM_IDS["POTION"], 1)])
     assert policy.decide(low, action_mask(low), Goal("battle", {"heal_below": 0.25}), False) == HEAL_ACTION
     no_item = battle_state(player_hp=5)
     goal = Goal("battle", {"flee_below": 0.25})
     assert policy.decide(no_item, action_mask(no_item), goal, False) == RUN_ACTION
-    healthy = battle_state()
-    assert policy.decide(healthy, action_mask(healthy), goal, False) == 0      # TACKLE
+    alone = battle_state(party=[mon(moves=("TACKLE", "GROWL"))])
+    assert policy.decide(alone, action_mask(alone), goal, False) == 0          # TACKLE
+    better = battle_state()       # Roucool : Charge de son type, et ne craint pas le type Vol
+    assert policy.decide(better, action_mask(better), goal, False) == SWITCH_ACTIONS[1]
 
 
 # ── Politique externe : le skill attend la décision ───────────────────────────
